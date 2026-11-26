@@ -4,4 +4,10 @@ import tailwindcss from '@tailwindcss/vite'
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  server: {
+    watch: {
+      // Ini-ignore ang public folder para hindi mag-crash sa EBUSY error
+      ignored: ['**/public/**']
+    }
+  }
 })

@@ -1,14 +1,78 @@
 // ===== SAMPLE DATA (mimics the database tables) =====
 
 export const menuItemsSeed = [
-  { menu_item_id: 1, item_name: "Goat Kilawin", category: "Goat Dishes", unit_price: 120, unit_cost: 70, active: true },
-  { menu_item_id: 2, item_name: "Goat Caldereta", category: "Goat Dishes", unit_price: 150, unit_cost: 90, active: true },
-  { menu_item_id: 3, item_name: "Goat Adobo", category: "Goat Dishes", unit_price: 140, unit_cost: 85, active: true },
-  { menu_item_id: 4, item_name: "Sinigang na Kambing", category: "Goat Dishes", unit_price: 160, unit_cost: 100, active: true },
-  { menu_item_id: 5, item_name: "Rice (1 cup)", category: "Rice", unit_price: 15, unit_cost: 5, active: true },
-  { menu_item_id: 6, item_name: "Softdrinks", category: "Beverages", unit_price: 25, unit_cost: 12, active: true },
-  { menu_item_id: 7, item_name: "Bottled Water", category: "Beverages", unit_price: 20, unit_cost: 10, active: true },
-  { menu_item_id: 8, item_name: "Lechon Kawali", category: "Pork Dishes", unit_price: 130, unit_cost: 80, active: true },
+  { 
+    menu_item_id: 1, 
+    item_name: "Goat Kilawin", 
+    category: "Goat Dishes", 
+    unit_price: 120, 
+    unit_cost: 70, 
+    active: true,
+    image_url: "/images/papaitan.jpg" 
+  },
+  { 
+    menu_item_id: 2, 
+    item_name: "Goat Caldereta", 
+    category: "Goat Dishes", 
+    unit_price: 150, 
+    unit_cost: 90, 
+    active: true,
+    image_url: "/images/kaldereta.jpg" 
+  },
+  { 
+    menu_item_id: 3, 
+    item_name: "Goat Adobo", 
+    category: "Goat Dishes", 
+    unit_price: 140, 
+    unit_cost: 85, 
+    active: true,
+    image_url: "/images/humba.jpg" 
+  },
+  { 
+    menu_item_id: 4, 
+    item_name: "Sinigang na Kambing", 
+    category: "Goat Dishes", 
+    unit_price: 160, 
+    unit_cost: 100, 
+    active: true,
+    image_url: "/images/sinigang.jpg" 
+  },
+  { 
+    menu_item_id: 5, 
+    item_name: "Rice (1 cup)", 
+    category: "Rice", 
+    unit_price: 15, 
+    unit_cost: 5, 
+    active: true,
+    image_url: "" 
+  },
+  { 
+    menu_item_id: 6, 
+    item_name: "Softdrinks", 
+    category: "Beverages", 
+    unit_price: 25, 
+    unit_cost: 12, 
+    active: true,
+    image_url: "" 
+  },
+  { 
+    menu_item_id: 7, 
+    item_name: "Bottled Water", 
+    category: "Beverages", 
+    unit_price: 20, 
+    unit_cost: 10, 
+    active: true,
+    image_url: "" 
+  },
+  { 
+    menu_item_id: 8, 
+    item_name: "Lechon Kawali", 
+    category: "Pork Dishes", 
+    unit_price: 130, 
+    unit_cost: 80, 
+    active: true,
+    image_url: "/images/nilagangbaboy.jpg" 
+  },
 ];
 
 export const inventorySeed = [
@@ -51,4 +115,9 @@ export const weeklySalesSeed = [
   { day: "Fri", total: 2200 },
   { day: "Sat", total: 2600 },
   { day: "Sun", total: 2100 },
+];
+
+export const auditLogsSeed = [
+  { audit_log_id: 1, user_name: "Genie Inciong (Owner)", action: "System initialized", created_at: "Nov 22, 2026, 8:00 AM" },
+  { audit_log_id: 2, user_name: "Staff A (Cashier)", action: "Logged in", created_at: "Nov 22, 2026, 8:05 AM" },
 ];

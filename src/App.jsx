@@ -6,24 +6,31 @@ import POS from "./pages/pos";
 import Inventory from "./pages/inventory"; 
 import Expenses from "./pages/expenses"; 
 import Reports from "./pages/report"; 
-import Backups from "./pages/backup"; 
+import Backups from "./pages/backup";
+import AuditLogs from "./pages/audit_logs";  
 import Users from "./pages/users";    
 
 function App() {
-  const isLoggedIn = !!localStorage.getItem("currentUser");
+  const currentUser = JSON.parse(localStorage.getItem("currentUser"));
+  const isLoggedIn = !!currentUser;
+  const isOwner = currentUser?.role === "Owner";
 
   return (
     <Routes>
-      <Route path="/" element={isLoggedIn ? <Navigate to="/dashboard" /> : <Login />} />
+      <Route path="/" element={isLoggedIn ? <Navigate to={isOwner ? "/dashboard" : "/pos"} replace /> : <Login />} />
       
       <Route element={<Layout />}>
-        <Route path="/dashboard" element={<Dashboard />} />
+        {/* 👇 MGA PWEDENG PUMASOK ANG CASHIER */}
         <Route path="/pos" element={<POS />} />
-        <Route path="/inventory" element={<Inventory />} />
         <Route path="/expenses" element={<Expenses />} />
-        <Route path="/reports" element={<Reports />} />
-        <Route path="/backups" element={<Backups />} />
-        <Route path="/users" element={<Users />} />
+
+        {/* 👇 OWNER LANG ANG PWEDENG PUMASOK DITO */}
+        <Route path="/dashboard" element={isOwner ? <Dashboard /> : <Navigate to="/pos" replace />} />
+        <Route path="/inventory" element={isOwner ? <Inventory /> : <Navigate to="/pos" replace />} />
+        <Route path="/reports" element={isOwner ? <Reports /> : <Navigate to="/pos" replace />} />
+        <Route path="/backups" element={isOwner ? <Backups /> : <Navigate to="/pos" replace />} />
+        <Route path="/audit-logs" element={isOwner ? <AuditLogs /> : <Navigate to="/pos" replace />} />
+        <Route path="/users" element={isOwner ? <Users /> : <Navigate to="/pos" replace />} />
       </Route>
 
       <Route path="*" element={<Navigate to="/" replace />} />
