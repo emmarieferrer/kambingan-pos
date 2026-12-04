@@ -81,7 +81,16 @@ export default function Dashboard() {
           </div>
           <div className="h-72 w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={weeklySales} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+              {/* 👇 DINAGDAGAN NATIN NG MGA PROPS PARA SA TOUCH/HOVER 👇 */}
+              <LineChart 
+                data={weeklySales} 
+                margin={{ top: 10, right: 10, left: -20, bottom: 0 }}
+                onMouseMove={(e) => {
+                  if (e && e.activeTooltipIndex !== undefined) {
+                    // Force tooltip to show on touch move
+                  }
+                }}
+              >
                 <CartesianGrid strokeDasharray="4 4" vertical={false} stroke="#f0fdf4" />
                 <XAxis 
                   dataKey="day" 
@@ -96,10 +105,14 @@ export default function Dashboard() {
                   tick={{ fill: '#064e3b', fontSize: 12, fontWeight: 600 }} 
                   tickFormatter={(val) => `₱${val}`} 
                 />
+                {/* 👇 ANG MGA BAGONG TOOLTIP PROPS 👇 */}
                 <Tooltip 
                   cursor={{ stroke: '#10b981', strokeWidth: 1, strokeDasharray: '4 4' }}
                   contentStyle={{ borderRadius: '8px', border: '1px solid #d1fae5', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)', fontWeight: 600 }}
                   formatter={(value) => [`₱${value}`, "Sales"]}
+                  trigger="hover" // 👈 Ito ang nagpapa-hover
+                  isAnimationActive={true}
+                  wrapperStyle={{ pointerEvents: 'none' }}
                 />
                 <Line 
                   type="monotone" 
@@ -108,6 +121,7 @@ export default function Dashboard() {
                   strokeWidth={3} 
                   dot={false} 
                   activeDot={{ r: 6, fill: '#059669', stroke: '#fff', strokeWidth: 2 }} 
+                  isAnimationActive={true}
                 />
               </LineChart>
             </ResponsiveContainer>

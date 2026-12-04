@@ -1,42 +1,59 @@
 import { useState } from "react";
 import { useData } from "../context/DataContext";
-import { Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2, CheckCircle2, XCircle } from "lucide-react";
+import ConfirmModal from "../components/confirmModal";
 
 export default function Users() {
   const { users, addUser, deleteUser } = useData();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [formData, setFormData] = useState({ full_name: "", username: "", role: "Cashier" });
+  
+  // Confirmation Modal States
+  const [isConfirmOpen, setIsConfirmOpen] = useState(false);
+  const [targetUser, setTargetUser] = useState(null);
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    addUser(formData);
+    await addUser(formData);
     setIsModalOpen(false);
     setFormData({ full_name: "", username: "", role: "Cashier" });
   };
 
+  const confirmDeleteUser = (user) => {
+    setTargetUser(user);
+    setIsConfirmOpen(true);
+  };
+
+  const executeDelete = () => {
+    if (targetUser) {
+      deleteUser(targetUser.user_id);
+      setIsConfirmOpen(false);
+      setTargetUser(null);
+    }
+  };
+
   return (
-    <div className="fade-in">
-      <div className="bg-white rounded-2xl shadow-sm border border-brand-100 p-6">
-        <div className="flex justify-between items-center mb-6">
+    <div className="fade-in relative">
+      <div className="bg-white rounded-2xl shadow-sm border border-brand-100 p-4 md:p-6">
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
           <div>
             <h3 className="text-xl font-bold text-brand-900">User Management</h3>
             <p className="text-sm text-brand-500">Manage system access and roles</p>
           </div>
-          <button onClick={() => setIsModalOpen(true)} className="btn-primary">
+          <button onClick={() => setIsModalOpen(true)} className="btn-primary w-full sm:w-auto flex items-center justify-center gap-2">
             <Plus size={18} /> Add User
           </button>
         </div>
 
-        <div className="overflow-x-auto rounded-xl border border-brand-100">
-          <table className="w-full text-left text-sm">
-            {/* DARK GREEN HEADER */}
+        <div className="overflow-x-auto w-full rounded-xl border border-brand-100">
+          <table className="w-full text-left text-sm whitespace-nowrap min-w-[600px]">
             <thead className="bg-brand-800 text-white uppercase text-xs font-bold tracking-wider">
               <tr>
                 <th className="px-6 py-4">Full Name</th>
                 <th className="px-6 py-4">Username</th>
                 <th className="px-6 py-4">Role</th>
                 <th className="px-6 py-4">Status</th>
-                <th className="px-6 py-4 text-right">Action</th>
+                <th className="pl-6 pr-10 py-4 text-center w-20">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-brand-50 bg-white">
@@ -50,13 +67,23 @@ export default function Users() {
                     </span>
                   </td>
                   <td className="px-6 py-4">
-                    <span className="text-brand-700 font-bold text-xs flex items-center gap-1.5">
-                      <span className="w-2 h-2 rounded-full bg-brand-500"></span> Active
-                    </span>
+                    {user.active ? (
+                      <span className="text-brand-700 font-bold text-[11px] flex items-center gap-1.5">
+                        <CheckCircle2 size={14} className="text-brand-500" /> Active
+                      </span>
+                    ) : (
+                      <span className="text-gray-400 font-bold text-[11px] flex items-center gap-1.5">
+                        <XCircle size={14} className="text-gray-400" /> Inactive
+                      </span>
+                    )}
                   </td>
-                  <td className="px-6 py-4 text-right">
-                    <button onClick={() => { if(window.confirm("Delete this user?")) deleteUser(user.user_id) }} className="text-brand-700 hover:text-brand-900 font-bold text-xs uppercase tracking-wider inline-flex items-center gap-1.5 transition-colors">
-                      <Trash2 size={14} /> Delete
+                  <td className="pl-6 pr-10 py-4 text-center">
+                    <button 
+                      onClick={() => confirmDeleteUser(user)} 
+                      className="inline-flex items-center justify-center p-2 bg-red-50 text-red-500 hover:bg-red-100 hover:text-red-700 rounded-lg transition-colors border border-red-100"
+                      title="Remove User"
+                    >
+                      <Trash2 size={16} />
                     </button>
                   </td>
                 </tr>
@@ -68,7 +95,7 @@ export default function Users() {
 
       {isModalOpen && (
         <div className="fixed inset-0 bg-brand-950/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6 fade-in">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6 fade-in max-h-[90vh] overflow-y-auto">
             <h3 className="text-xl font-bold text-brand-900 mb-4">Add New User</h3>
             <form onSubmit={handleSubmit} className="space-y-4">
               <div>
@@ -86,7 +113,6 @@ export default function Users() {
                   <option value="Owner">Owner</option>
                 </select>
               </div>
-              
               <div className="flex gap-3 pt-4">
                 <button type="button" onClick={() => setIsModalOpen(false)} className="w-1/2 btn-secondary">Cancel</button>
                 <button type="submit" className="w-1/2 btn-primary">Save User</button>
@@ -95,6 +121,14 @@ export default function Users() {
           </div>
         </div>
       )}
+
+      <ConfirmModal 
+        isOpen={isConfirmOpen}
+        title="Delete User"
+        message={`Are you sure you want to delete "${targetUser?.full_name}"? This action cannot be undone.`}
+        onConfirm={executeDelete}
+        onCancel={() => setIsConfirmOpen(false)}
+      />
     </div>
   );
 }
