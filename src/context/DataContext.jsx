@@ -176,9 +176,18 @@ export function DataProvider({ children }) {
   };
 
   // ===== USERS =====
-  const addUser = async (data) => {
+    const addUser = async (data) => {
     try {
-      const res = await fetch(`${API_URL}/users`, { method: "POST", headers: jsonHeaders, body: JSON.stringify(data) });
+      const res = await fetch(`${API_URL}/users`, { 
+        method: "POST", 
+        headers: jsonHeaders, 
+        body: JSON.stringify({
+          full_name: data.full_name,
+          username: data.username,
+          role: data.role,
+          password: data.password // 👈 Sinisiguro nating kasama ito
+        }) 
+      });
       const result = await res.json();
       if (!res.ok) throw new Error(result.error);
       setUsers((prev) => [...prev, { ...data, user_id: result.user_id, active: true }]);

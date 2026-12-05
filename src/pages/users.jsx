@@ -1,14 +1,15 @@
 import { useState } from "react";
 import { useData } from "../context/DataContext";
-import { Plus, Trash2, CheckCircle2, XCircle } from "lucide-react";
+import { Plus, Trash2, CheckCircle2, XCircle, Eye, EyeOff } from "lucide-react";
 import ConfirmModal from "../components/confirmModal";
 
 export default function Users() {
   const { users, addUser, deleteUser } = useData();
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [formData, setFormData] = useState({ full_name: "", username: "", role: "Cashier" });
   
-  // Confirmation Modal States
+  const [formData, setFormData] = useState({ full_name: "", username: "", role: "Cashier", password: "" });
+  const [showPassword, setShowPassword] = useState(false);
+
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
   const [targetUser, setTargetUser] = useState(null);
 
@@ -16,7 +17,8 @@ export default function Users() {
     e.preventDefault();
     await addUser(formData);
     setIsModalOpen(false);
-    setFormData({ full_name: "", username: "", role: "Cashier" });
+    setFormData({ full_name: "", username: "", role: "Cashier", password: "" });
+    setShowPassword(false);
   };
 
   const confirmDeleteUser = (user) => {
@@ -106,6 +108,28 @@ export default function Users() {
                 <label className="block text-sm font-semibold text-brand-800 mb-1">Username</label>
                 <input required type="text" className="input-field" value={formData.username} onChange={(e) => setFormData({...formData, username: e.target.value})} placeholder="e.g. juandc" />
               </div>
+              
+              <div>
+                <label className="block text-sm font-semibold text-brand-800 mb-1">Password</label>
+                <div className="relative">
+                  <input 
+                    required 
+                    type={showPassword ? "text" : "password"} 
+                    className="input-field pr-10" 
+                    value={formData.password} 
+                    onChange={(e) => setFormData({...formData, password: e.target.value})} 
+                    placeholder="Enter password" 
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-brand-400 hover:text-brand-700 p-1"
+                  >
+                    {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                  </button>
+                </div>
+              </div>
+
               <div>
                 <label className="block text-sm font-semibold text-brand-800 mb-1">Role</label>
                 <select className="input-field" value={formData.role} onChange={(e) => setFormData({...formData, role: e.target.value})}>

@@ -1,11 +1,14 @@
 import { useState } from "react";
-import { UtensilsCrossed, AlertCircle } from "lucide-react";
+import { UtensilsCrossed, AlertCircle, Eye, EyeOff } from "lucide-react";
 
 export default function Login() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  
+  // 👇 State para sa Eye Toggle 👇
+  const [showPassword, setShowPassword] = useState(false);
 
   const handleLogin = async (e) => {
     e.preventDefault();
@@ -84,6 +87,8 @@ export default function Login() {
               <label className="block text-sm font-bold text-brand-800 mb-1.5">Username</label>
               <input
                 type="text"
+                id="username"
+                name="username"
                 required
                 placeholder="Enter your username"
                 className="input-field bg-slate-50 focus:bg-white py-2.5"
@@ -94,20 +99,36 @@ export default function Login() {
                 }}
               />
             </div>
+            
             <div>
               <label className="block text-sm font-bold text-brand-800 mb-1.5">Password</label>
-              <input
-                type="password"
-                required
-                placeholder="••••••••"
-                className="input-field bg-slate-50 focus:bg-white py-2.5"
-                value={password}
-                onChange={(e) => {
-                  setPassword(e.target.value);
-                  if (hasError) setError(""); 
-                }}
-              />
+              <div className="relative">
+                <input
+                  type={showPassword ? "text" : "password"} // 👈 Dito naka-depende kung text or password
+                  id="password"
+                  name="password"
+                  required
+                  placeholder="••••••••"
+                  className="input-field bg-slate-50 focus:bg-white py-2.5 pr-10" // pr-10 para may space sa kanan para sa eye icon
+                  value={password}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    if (hasError) setError(""); 
+                  }}
+                />
+                
+                {/* 👇 EYE TOGGLE BUTTON 👇 */}
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-brand-400 hover:text-brand-700 focus:outline-none p-1"
+                  title={showPassword ? "Hide password" : "Show password"}
+                >
+                  {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
+                </button>
+              </div>
             </div>
+
             <button type="submit" disabled={isLoading} className="w-full btn-primary py-3 mt-2 text-base font-bold shadow-md">
               {isLoading ? "Signing in..." : "Sign In"}
             </button>
