@@ -1,26 +1,21 @@
 import { useState } from "react";
 import { useData } from "../context/DataContext";
-import { ScrollText, Search } from "lucide-react";
+import { ScrollText, Search, X } from "lucide-react";
 
 export default function AuditLogs() {
   const { auditLogs } = useData();
   
-  // States para sa Search at Filter
   const [searchTerm, setSearchTerm] = useState("");
   const [filterDate, setFilterDate] = useState("");
 
-  // Logic para sa Pag-filter ng logs
   const filteredLogs = auditLogs.filter((log) => {
-    // 1. Check kung tugma sa Search Term (User o Action)
     const searchLower = searchTerm.toLowerCase();
     const matchesSearch = 
       log.user_name.toLowerCase().includes(searchLower) || 
       log.action.toLowerCase().includes(searchLower);
       
-    // 2. Check kung tugma sa Date
     let matchesDate = true;
     if (filterDate) {
-      // Kino-convert natin pareho sa "Dec 4, 2026" format para magtugma
       const logDate = new Date(log.created_at).toLocaleDateString("en-PH", { 
         month: "short", day: "numeric", year: "numeric" 
       });
@@ -30,7 +25,6 @@ export default function AuditLogs() {
       matchesDate = logDate === filterDateFormatted;
     }
 
-    // 3. Pagsamahin ang dalawa
     if (searchTerm.length > 0) {
       return matchesSearch;
     } else {
@@ -42,7 +36,6 @@ export default function AuditLogs() {
     <div className="fade-in">
       <div className="bg-white rounded-2xl shadow-sm border border-brand-100 p-6">
         
-        {/* HEADER */}
         <div className="mb-6 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 bg-brand-50 rounded-xl flex items-center justify-center text-brand-600 shrink-0">
@@ -55,7 +48,6 @@ export default function AuditLogs() {
           </div>
         </div>
 
-        {/* SEARCH & FILTER BAR */}
         <div className="flex flex-col sm:flex-row gap-3 mb-6 bg-brand-50 p-4 rounded-xl border border-brand-100">
           <div className="relative flex-1">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-brand-400" size={18} />
@@ -67,18 +59,28 @@ export default function AuditLogs() {
               onChange={(e) => setSearchTerm(e.target.value)}
             />
           </div>
-          <div className="w-full sm:w-48">
+          
+          {/* 👇 DATE FILTER NA SAKTO LANG ANG SPACING 👇 */}
+          <div className="relative w-full sm:w-56">
             <input 
               type="date" 
-              className="input-field py-2.5"
+              className={`input-field py-2.5 w-full ${filterDate ? "pr-9" : ""}`}
               value={filterDate}
               onChange={(e) => setFilterDate(e.target.value)}
               title="Filter by date"
             />
+            {filterDate && (
+              <button 
+                onClick={() => setFilterDate("")} 
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-brand-600 hover:text-brand-900 p-1"
+                title="Clear Date Filter"
+              >
+                <X size={16} strokeWidth={3} />
+              </button>
+            )}
           </div>
         </div>
 
-        {/* TABLE */}
         <div className="overflow-x-auto rounded-xl border border-brand-100">
           <table className="w-full text-left text-sm whitespace-nowrap">
             <thead className="bg-brand-800 text-white uppercase text-xs font-bold tracking-wider">
@@ -97,7 +99,6 @@ export default function AuditLogs() {
                 </tr>
               ))}
               
-              {/* Kapag walang nahanap */}
               {filteredLogs.length === 0 && (
                 <tr>
                   <td colSpan="3" className="text-center py-8 text-brand-400 font-medium">

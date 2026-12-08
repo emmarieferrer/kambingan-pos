@@ -7,6 +7,7 @@ import fs from 'fs';
 import { execFile } from 'child_process';
 import { fileURLToPath } from 'url';
 import bcrypt from 'bcrypt';
+import cron from 'node-cron';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(path.dirname(__filename)); // Root folder path
@@ -34,6 +35,54 @@ db.query('SELECT 1')
   .catch((err) => console.error('❌ Error connecting to MySQL:', err.message));
 
 const BACKUP_DIR = path.join(__dirname, 'backups');
+
+// ===== AUTOMATED DAILY BACKUP (node-cron) =====
+// Tumatakbo tuwing 11:00 PM araw-araw (0 23 * * *)
+cron.schedule('0 23 * * *', async () => {
+    console.log('⏰ Running automated daily backup at 11:00 PM...');
+    
+    try {
+        // Smart Check: Tingnan kung may backup na ngayong araw
+        const today = new Date().toISOString().slice(0, 10); 
+        const [existing] = await db.query(
+            "SELECT * FROM backup_logs WHERE DATE(created_at) = ?", 
+            [today]
+        );
+
+        if (existing.length > 0) {
+            console.log('⚠️ Backup for today already exists. Skipping auto-backup.');
+            return;
+        }
+
+        fs.mkdirSync(BACKUP_DIR, { recursive: true });
+        const stamp = new Date().toISOString().replace(/[:T]/g, '-').slice(0, 19);
+        const backup_filename = `auto_backup_${stamp}.sql`;
+        const filePath = path.join(BACKUP_DIR, backup_filename);
+        const args = [
+            '-h', process.env.DB_HOST || 'localhost', 
+            '-u', process.env.DB_USER || 'root', 
+            '--result-file=' + filePath, 
+            process.env.DB_NAME || 'kambingan_db'
+        ];
+
+        execFile(process.env.MYSQLDUMP_PATH || 'mysqldump', args, { env: { ...process.env, MYSQL_PWD: process.env.DB_PASSWORD } }, async (err) => {
+            if (err) {
+                console.error('❌ Auto Backup Failed:', err.message);
+                return;
+            }
+            const size = fs.statSync(filePath).size;
+            const file_size = size > 1024 * 1024 ? (size / 1024 / 1024).toFixed(1) + ' MB' : Math.max(1, Math.round(size / 1024)) + ' KB';
+            
+            await db.query(
+                'INSERT INTO backup_logs (user_id, backup_filename, backup_type, file_size, status) VALUES (?, ?, ?, ?, ?)',
+                [1, backup_filename, 'Auto', file_size, 'Success']
+            );
+            console.log('✅ Auto Backup Successful:', backup_filename);
+        });
+    } catch (err) {
+        console.error('❌ Error in Auto Backup Logic:', err.message);
+    }
+});
 
 // ===== AUTH / LOGIN =====
 app.post('/api/login', async (req, res) => {
@@ -304,7 +353,7 @@ app.post('/api/daily-closings', async (req, res) => {
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
-// ===== BACKUPS =====
+// ===== BACKUPS (Manual) =====
 app.get('/api/backups', async (req, res) => {
   try { const [rows] = await db.query('SELECT * FROM backup_logs ORDER BY created_at DESC'); res.json(rows); } catch (err) { res.status(500).json({ error: err.message }); }
 });

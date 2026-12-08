@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useData } from "../context/DataContext";
-import { Plus, Trash2, Lock, Calculator } from "lucide-react";
+import { Plus, Trash2, Lock, Calculator, X } from "lucide-react";
 import ConfirmModal from "../components/confirmModal";
 import AlertModal from "../components/alertModal";
 
@@ -17,6 +17,13 @@ export default function Expenses() {
   const [targetExpense, setTargetExpense] = useState(null);
 
   const [alertConfig, setAlertConfig] = useState({ isOpen: false, title: "", message: "", type: "success" });
+
+  const [filterDate, setFilterDate] = useState("");
+
+  const filteredExpenses = expenses.filter((exp) => {
+    if (!filterDate) return true;
+    return exp.expense_date.slice(0, 10) === filterDate;
+  });
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -71,14 +78,39 @@ export default function Expenses() {
     <div className="fade-in grid grid-cols-1 lg:grid-cols-3 gap-6 relative">
       
       <div className="lg:col-span-2 bg-white rounded-2xl shadow-sm border border-brand-100 p-4 md:p-6">
+        
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
           <div>
             <h3 className="text-xl font-bold text-brand-900">Expense Records</h3>
             <p className="text-sm text-brand-500">Log your daily operational costs</p>
           </div>
-          <button onClick={() => setIsModalOpen(true)} className="btn-primary w-full sm:w-auto flex items-center justify-center gap-2">
-            <Plus size={18} /> Add Expense
-          </button>
+          
+          <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
+            
+            {/* 👇 DATE FILTER NA SAKTO LANG ANG SPACING 👇 */}
+            <div className="relative w-full sm:w-auto">
+              <input 
+                type="date" 
+                className={`input-field py-2 w-full sm:w-auto ${filterDate ? "pr-9" : ""}`}
+                value={filterDate}
+                onChange={(e) => setFilterDate(e.target.value)}
+                title="Filter by date"
+              />
+              {filterDate && (
+                <button 
+                  onClick={() => setFilterDate("")} 
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-brand-600 hover:text-brand-900 p-1"
+                  title="Clear Date Filter"
+                >
+                  <X size={16} strokeWidth={3} />
+                </button>
+              )}
+            </div>
+
+            <button onClick={() => setIsModalOpen(true)} className="btn-primary w-full sm:w-auto flex items-center justify-center gap-2 whitespace-nowrap">
+              <Plus size={18} /> Add Expense
+            </button>
+          </div>
         </div>
 
         <div className="overflow-x-auto w-full rounded-xl border border-brand-100">
@@ -92,7 +124,7 @@ export default function Expenses() {
               </tr>
             </thead>
             <tbody className="divide-y divide-brand-50 bg-white">
-              {expenses.map((exp) => (
+              {filteredExpenses.map((exp) => (
                 <tr key={exp.expense_id} className="hover:bg-brand-50/50 transition-colors">
                   <td className="px-6 py-4 text-brand-600 font-medium">{exp.expense_date}</td>
                   <td className="px-6 py-4 font-bold text-brand-900">{exp.description}</td>
@@ -108,8 +140,12 @@ export default function Expenses() {
                   </td>
                 </tr>
               ))}
-              {expenses.length === 0 && (
-                <tr><td colSpan="4" className="text-center py-8 text-brand-400 font-medium">No expenses recorded yet.</td></tr>
+              {filteredExpenses.length === 0 && (
+                <tr>
+                  <td colSpan="4" className="text-center py-8 text-brand-400 font-medium">
+                    {filterDate ? "No expenses found for this date." : "No expenses recorded yet."}
+                  </td>
+                </tr>
               )}
             </tbody>
           </table>
@@ -206,7 +242,6 @@ export default function Expenses() {
         </div>
       )}
 
-      {/* CUSTOM CONFIRM MODAL */}
       <ConfirmModal 
         isOpen={isConfirmOpen}
         title="Delete Expense"
@@ -215,7 +250,6 @@ export default function Expenses() {
         onCancel={() => setIsConfirmOpen(false)}
       />
 
-      {/* ALERT MODAL FOR CLOSE DAY SUCCESS */}
       <AlertModal
         isOpen={alertConfig.isOpen}
         title={alertConfig.title}

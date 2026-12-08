@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useData } from "../context/DataContext";
-import { Banknote, TrendingDown, TrendingUp, Printer } from "lucide-react";
+import { Banknote, TrendingDown, TrendingUp, Printer, X } from "lucide-react";
 
 export default function Reports() {
   const { sales, expenses } = useData();
@@ -9,7 +9,6 @@ export default function Reports() {
   const filteredSales = sales.filter(s => s.sale_datetime && s.sale_datetime.slice(0, 10) === selectedDate);
   const filteredExpenses = expenses.filter(e => e.expense_date === selectedDate);
 
-  // 👇 I-CONVERT SA NUMBER PARA HINDI MAG-ERROR
   const totalSales = filteredSales.reduce((sum, s) => sum + Number(s.total_amount || 0), 0);
   const totalExpenses = filteredExpenses.reduce((sum, e) => sum + Number(e.amount || 0), 0);
   const profit = totalSales - totalExpenses;
@@ -59,13 +58,26 @@ export default function Reports() {
           <h3 className="text-xl font-bold text-brand-900">Business Reports</h3>
           <p className="text-sm text-brand-500">Generate and view daily summaries</p>
         </div>
+        
         <div className="flex items-center gap-3 w-full sm:w-auto">
-          <input 
-            type="date" 
-            className="input-field w-full sm:w-auto" 
-            value={selectedDate}
-            onChange={(e) => setSelectedDate(e.target.value)}
-          />
+          {/* 👇 DATE FILTER NA SAKTO LANG ANG SPACING 👇 */}
+          <div className="relative w-full sm:w-auto">
+            <input 
+              type="date" 
+              className={`input-field w-full sm:w-auto ${selectedDate ? "pr-9" : ""}`}
+              value={selectedDate}
+              onChange={(e) => setSelectedDate(e.target.value)}
+            />
+            {selectedDate && (
+              <button 
+                onClick={() => setSelectedDate("")} 
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-brand-600 hover:text-brand-900 p-1"
+                title="Clear Date Filter"
+              >
+                <X size={16} strokeWidth={3} />
+              </button>
+            )}
+          </div>
           <button onClick={handlePrint} className="btn-primary whitespace-nowrap flex items-center gap-2">
             <Printer size={18} /> Export PDF
           </button>
@@ -74,7 +86,7 @@ export default function Reports() {
 
       <div className="hidden print:block mb-8 text-center border-b border-gray-300 pb-6">
         <h1 className="text-3xl font-bold text-gray-800" style={{ fontFamily: "'Playfair Display', serif" }}>Kambingan Eatery</h1>
-        <p className="text-sm text-gray-500">Business Report for {new Date(selectedDate).toLocaleDateString("en-PH", { month: 'long', day: 'numeric', year: 'numeric' })}</p>
+        <p className="text-sm text-gray-500">Business Report for {selectedDate ? new Date(selectedDate).toLocaleDateString("en-PH", { month: 'long', day: 'numeric', year: 'numeric' }) : "All Dates"}</p>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6 print:grid-cols-3 print:gap-4">
@@ -119,7 +131,6 @@ export default function Reports() {
                 <tr key={`sale-${s.sale_id}`}>
                   <td className="px-6 py-4 print:px-2 print:py-2"><span className="text-brand-600 font-bold print:text-black">Sale</span></td>
                   <td className="px-6 py-4 text-brand-600 print:px-2 print:py-2 print:text-gray-600">Ref: {s.payment_method} - {s.sale_id}</td>
-                  {/* 👇 ITO ANG NA-FIX */}
                   <td className="px-6 py-4 text-right font-bold text-brand-700 tabular-nums print:px-2 print:py-2 print:text-black">+ ₱{Number(s.total_amount || 0).toFixed(2)}</td>
                 </tr>
               ))}
@@ -127,7 +138,6 @@ export default function Reports() {
                 <tr key={`exp-${e.expense_id}`}>
                   <td className="px-6 py-4 print:px-2 print:py-2"><span className="text-brand-900 font-bold print:text-black">Expense</span></td>
                   <td className="px-6 py-4 text-brand-600 print:px-2 print:py-2 print:text-gray-600">{e.description}</td>
-                  {/* 👇 ITO ANG NA-FIX */}
                   <td className="px-6 py-4 text-right font-bold text-brand-800 tabular-nums print:px-2 print:py-2 print:text-black">- ₱{Number(e.amount || 0).toFixed(2)}</td>
                 </tr>
               ))}
