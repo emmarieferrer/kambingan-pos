@@ -8,6 +8,7 @@ import { execFile } from 'child_process';
 import { fileURLToPath } from 'url';
 import bcrypt from 'bcrypt';
 import cron from 'node-cron';
+import multer from 'multer';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(path.dirname(__filename)); // Root folder path
@@ -35,14 +36,20 @@ db.query('SELECT 1')
   .catch((err) => console.error('❌ Error connecting to MySQL:', err.message));
 
 const BACKUP_DIR = path.join(__dirname, 'backups');
+const TEMP_UPLOAD_DIR = path.join(__dirname, 'temp_uploads');
+
+// Siguraduhing existing ang folders
+if (!fs.existsSync(BACKUP_DIR)) fs.mkdirSync(BACKUP_DIR, { recursive: true });
+if (!fs.existsSync(TEMP_UPLOAD_DIR)) fs.mkdirSync(TEMP_UPLOAD_DIR, { recursive: true });
+
+// ===== MULTER SETUP PARA SA UPLOAD =====
+const upload = multer({ dest: TEMP_UPLOAD_DIR });
 
 // ===== AUTOMATED DAILY BACKUP (node-cron) =====
-// Tumatakbo tuwing 11:00 PM araw-araw (0 23 * * *)
-cron.schedule('0 23 * * *', async () => {
-    console.log('⏰ Running automated daily backup at 11:00 PM...');
+cron.schedule('30 22 * * *', async () => {
+    console.log('⏰ Running automated daily backup at 10:30 PM...');
     
     try {
-        // Smart Check: Tingnan kung may backup na ngayong araw
         const today = new Date().toISOString().slice(0, 10); 
         const [existing] = await db.query(
             "SELECT * FROM backup_logs WHERE DATE(created_at) = ?", 
@@ -54,7 +61,6 @@ cron.schedule('0 23 * * *', async () => {
             return;
         }
 
-        fs.mkdirSync(BACKUP_DIR, { recursive: true });
         const stamp = new Date().toISOString().replace(/[:T]/g, '-').slice(0, 19);
         const backup_filename = `auto_backup_${stamp}.sql`;
         const filePath = path.join(BACKUP_DIR, backup_filename);
@@ -360,7 +366,6 @@ app.get('/api/backups', async (req, res) => {
 
 app.post('/api/backups', async (req, res) => {
   const { user_id, backup_type = 'Manual' } = req.body;
-  fs.mkdirSync(BACKUP_DIR, { recursive: true });
   const stamp = new Date().toISOString().replace(/[:T]/g, '-').slice(0, 19);
   const backup_filename = `backup_${stamp}.sql`;
   const filePath = path.join(BACKUP_DIR, backup_filename);
@@ -376,6 +381,38 @@ app.post('/api/backups', async (req, res) => {
       res.json({ message: 'Backup created!', ...row });
     } catch (e) { res.status(500).json({ error: e.message }); }
   });
+});
+
+// ===== DOWNLOAD BACKUP =====
+app.get('/api/backups/download/:id', async (req, res) => {
+  try {
+    const [[row]] = await db.query('SELECT backup_filename FROM backup_logs WHERE backup_id = ?', [req.params.id]);
+    if (!row) return res.status(404).json({ error: "Backup not found" });
+
+    const filePath = path.join(BACKUP_DIR, row.backup_filename);
+    if (!fs.existsSync(filePath)) return res.status(404).json({ error: "File not found on server" });
+
+    res.download(filePath, row.backup_filename);
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// ===== IMPORT BACKUP =====
+app.post('/api/backups/import', upload.single('backupFile'), async (req, res) => {
+  if (!req.file) return res.status(400).json({ error: "No file uploaded" });
+  const tempPath = req.file.path;
+  
+  if (!req.file.originalname.endsWith('.sql')) {
+    fs.unlinkSync(tempPath);
+    return res.status(400).json({ error: "Invalid file type. Please upload a .sql file." });
+  }
+
+  const args = ['-h', process.env.DB_HOST || 'localhost', '-u', process.env.DB_USER || 'root', process.env.DB_NAME || 'kambingan_db'];
+
+  execFile(process.env.MYSQL_PATH || 'mysql', args, { env: { ...process.env, MYSQL_PWD: process.env.DB_PASSWORD } }, (err) => {
+    fs.unlinkSync(tempPath); // Burahin ang temp file
+    if (err) return res.status(500).json({ error: 'Import failed: ' + err.message });
+    res.json({ message: 'Database imported successfully!' });
+  }).stdin.end(fs.readFileSync(tempPath)); 
 });
 
 app.delete('/api/backups/:id', async (req, res) => {

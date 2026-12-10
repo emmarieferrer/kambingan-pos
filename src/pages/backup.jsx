@@ -1,6 +1,6 @@
 import { useData } from "../context/DataContext";
-import { Save, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { Save, Trash2, Download, UploadCloud } from "lucide-react"; 
+import { useState, useRef } from "react";
 import ConfirmModal from "../components/confirmModal";
 import AlertModal from "../components/alertModal";
 
@@ -9,8 +9,11 @@ export default function Backups() {
   
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
   const [targetBackup, setTargetBackup] = useState(null);
-  
   const [alertConfig, setAlertConfig] = useState({ isOpen: false, title: "", message: "", type: "success" });
+
+  // State at ref para sa Import
+  const [isImporting, setIsImporting] = useState(false);
+  const fileInputRef = useRef(null);
 
   const handleBackup = async () => {
     const result = await addBackup();
@@ -18,6 +21,55 @@ export default function Backups() {
       setAlertConfig({ isOpen: true, title: "Backup Failed", message: result.error, type: "error" });
     } else {
       setAlertConfig({ isOpen: true, title: "Backup Successful", message: `File: ${result.backup_filename}`, type: "success" });
+    }
+  };
+
+  const handleDownload = (backup) => {
+    const link = document.createElement('a');
+    link.href = `http://localhost:5000/api/backups/download/${backup.backup_id}`;
+    link.setAttribute('download', backup.backup_filename);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  const handleImportClick = () => {
+    fileInputRef.current.click();
+  };
+
+  const handleFileUpload = async (event) => {
+    const file = event.target.files[0];
+    if (!file) return;
+
+    // Warning bago mag-proceed
+    if (!window.confirm("⚠️ WARNING: Importing a backup will OVERWRITE all current data (sales, users, inventory). Are you sure you want to proceed?")) {
+      event.target.value = null; 
+      return;
+    }
+
+    setIsImporting(true);
+    const formData = new FormData();
+    formData.append('backupFile', file);
+
+    try {
+      const res = await fetch("http://localhost:5000/api/backups/import", {
+        method: "POST",
+        body: formData
+      });
+      
+      const data = await res.json();
+
+      if (res.ok) {
+        setAlertConfig({ isOpen: true, title: "Import Successful", message: "Database restored successfully! The page will now reload.", type: "success" });
+        setTimeout(() => window.location.reload(), 2000);
+      } else {
+        throw new Error(data.error);
+      }
+    } catch (err) {
+      setAlertConfig({ isOpen: true, title: "Import Failed", message: err.message, type: "error" });
+    } finally {
+      setIsImporting(false);
+      event.target.value = null;
     }
   };
 
@@ -42,9 +94,26 @@ export default function Backups() {
             <h3 className="text-xl font-bold text-brand-900">Database Backups</h3>
             <p className="text-sm text-brand-500">Secure your sales and inventory data</p>
           </div>
-          <button onClick={handleBackup} className="btn-primary w-full sm:w-auto flex items-center justify-center gap-2">
-            <Save size={18} /> Backup Now
-          </button>
+          
+          <div className="flex flex-col sm:flex-row gap-3 w-full sm:w-auto">
+            <input 
+              type="file" 
+              accept=".sql" 
+              ref={fileInputRef} 
+              onChange={handleFileUpload} 
+              className="hidden" 
+            />
+            <button 
+              onClick={handleImportClick} 
+              disabled={isImporting}
+              className="btn-secondary w-full sm:w-auto flex items-center justify-center gap-2"
+            >
+              <UploadCloud size={18} /> {isImporting ? "Importing..." : "Import SQL File"}
+            </button>
+            <button onClick={handleBackup} className="btn-primary w-full sm:w-auto flex items-center justify-center gap-2">
+              <Save size={18} /> Backup Now
+            </button>
+          </div>
         </div>
 
         <div className="overflow-x-auto w-full rounded-xl border border-brand-100">
@@ -69,7 +138,14 @@ export default function Backups() {
                   </td>
                   <td className="px-6 py-4 text-brand-600 tabular-nums">{backup.file_size}</td>
                   <td className="px-6 py-4 text-brand-600 tabular-nums">{backup.created_at}</td>
-                  <td className="px-6 py-4 text-right">
+                  <td className="px-6 py-4 text-right flex items-center justify-end gap-2">
+                    <button
+                      onClick={() => handleDownload(backup)}
+                      className="p-2 bg-blue-50 text-blue-600 hover:bg-blue-100 hover:text-blue-800 rounded-lg transition-colors border border-blue-100 inline-flex items-center justify-center"
+                      title="Download Backup File"
+                    >
+                      <Download size={16} />
+                    </button>
                     <button
                       onClick={() => confirmDelete(backup)}
                       className="p-2 bg-red-50 text-red-500 hover:bg-red-100 hover:text-red-700 rounded-lg transition-colors border border-red-100 inline-flex items-center justify-center"
