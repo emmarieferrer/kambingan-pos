@@ -6,7 +6,13 @@ export default function AuditLogs() {
   const { auditLogs } = useData();
   
   const [searchTerm, setSearchTerm] = useState("");
-  const [filterDate, setFilterDate] = useState("");
+  
+  // 👇 FIX: Gamitin ang local date imbes na UTC
+  const getLocalDate = () => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  };
+  const [filterDate, setFilterDate] = useState(getLocalDate());
 
   const filteredLogs = auditLogs.filter((log) => {
     const searchLower = searchTerm.toLowerCase();
@@ -60,7 +66,6 @@ export default function AuditLogs() {
             />
           </div>
           
-          {/* 👇 DATE FILTER NA SAKTO LANG ANG SPACING 👇 */}
           <div className="relative w-full sm:w-56">
             <input 
               type="date" 

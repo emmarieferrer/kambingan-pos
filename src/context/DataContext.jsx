@@ -155,14 +155,25 @@ export function DataProvider({ children }) {
     } catch (err) { return false; }
   };
 
-  // ===== EXPENSES =====
+  // ===== EXPENSES (UPDATED) =====
   const addExpense = async (data) => {
     try {
-      const res = await fetch(`${API_URL}/expenses`, { method: "POST", headers: jsonHeaders, body: JSON.stringify(data) });
+      const res = await fetch(`${API_URL}/expenses`, { 
+        method: "POST", 
+        headers: jsonHeaders, 
+        body: JSON.stringify(data) 
+      });
       const result = await res.json();
       if (!res.ok) throw new Error(result.error);
+      
       setExpenses((prev) => [{ ...data, expense_id: result.expense_id }, ...prev]);
       logAction(`Recorded expense: ${data.description} (₱${data.amount})`);
+
+      // Kung may kasamang stock update, i-refresh ang inventory para makita agad ang dagdag
+      if (data.inventory_item_id && data.quantity_added) {
+        const invRes = await fetch(`${API_URL}/inventory`);
+        if (invRes.ok) setInventory(await invRes.json());
+      }
     } catch (err) { alert(`❌ Error: ${err.message}`); }
   };
 
@@ -176,7 +187,7 @@ export function DataProvider({ children }) {
   };
 
   // ===== USERS =====
-    const addUser = async (data) => {
+  const addUser = async (data) => {
     try {
       const res = await fetch(`${API_URL}/users`, { 
         method: "POST", 
@@ -185,7 +196,7 @@ export function DataProvider({ children }) {
           full_name: data.full_name,
           username: data.username,
           role: data.role,
-          password: data.password // 👈 Sinisiguro nating kasama ito
+          password: data.password
         }) 
       });
       const result = await res.json();

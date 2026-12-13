@@ -8,7 +8,7 @@ import Expenses from "./pages/expenses";
 import Reports from "./pages/report"; 
 import Backups from "./pages/backup";
 import AuditLogs from "./pages/audit_logs";  
-import Users from "./pages/users";    
+import Users from "./pages/users";   
 
 function App() {
   const currentUser = JSON.parse(localStorage.getItem("currentUser"));
@@ -17,22 +17,34 @@ function App() {
 
   return (
     <Routes>
-      <Route path="/" element={isLoggedIn ? <Navigate to={isOwner ? "/dashboard" : "/pos"} replace /> : <Login />} />
+      {/* ===== LOGIN ROUTE ===== */}
+      <Route 
+        path="/" 
+        element={
+          isLoggedIn 
+            ? <Navigate to={isOwner ? "/dashboard" : "/pos"} replace /> 
+            : <Login />
+        } 
+      />
       
+      {/* ===== PROTECTED ROUTES (may Layout/Sidebar) ===== */}
       <Route element={<Layout />}>
-        {/* 👇 MGA PWEDENG PUMASOK ANG CASHIER */}
+        {/* 👇 CASHIER + OWNER PWEDE */}
         <Route path="/pos" element={<POS />} />
         <Route path="/expenses" element={<Expenses />} />
 
-        {/* 👇 OWNER LANG ANG PWEDENG PUMASOK DITO */}
+        {/* 👇 OWNER LANG */}
         <Route path="/dashboard" element={isOwner ? <Dashboard /> : <Navigate to="/pos" replace />} />
         <Route path="/inventory" element={isOwner ? <Inventory /> : <Navigate to="/pos" replace />} />
         <Route path="/reports" element={isOwner ? <Reports /> : <Navigate to="/pos" replace />} />
         <Route path="/backups" element={isOwner ? <Backups /> : <Navigate to="/pos" replace />} />
         <Route path="/audit-logs" element={isOwner ? <AuditLogs /> : <Navigate to="/pos" replace />} />
         <Route path="/users" element={isOwner ? <Users /> : <Navigate to="/pos" replace />} />
+
+        {/* ❌ /profile route — WALA NA (tinanggal na sa sidebar) */}
       </Route>
 
+      {/* ===== FALLBACK ===== */}
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );

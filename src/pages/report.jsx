@@ -4,7 +4,13 @@ import { Banknote, TrendingDown, TrendingUp, Printer, X } from "lucide-react";
 
 export default function Reports() {
   const { sales, expenses } = useData();
-  const [selectedDate, setSelectedDate] = useState(new Date().toISOString().slice(0, 10));
+  
+  // 👇 FIX: Gamitin ang local date imbes na UTC
+  const getLocalDate = () => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  };
+  const [selectedDate, setSelectedDate] = useState(getLocalDate());
 
   const filteredSales = sales.filter(s => s.sale_datetime && s.sale_datetime.slice(0, 10) === selectedDate);
   const filteredExpenses = expenses.filter(e => e.expense_date === selectedDate);
@@ -60,7 +66,6 @@ export default function Reports() {
         </div>
         
         <div className="flex items-center gap-3 w-full sm:w-auto">
-          {/* 👇 DATE FILTER NA SAKTO LANG ANG SPACING 👇 */}
           <div className="relative w-full sm:w-auto">
             <input 
               type="date" 

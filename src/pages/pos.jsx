@@ -9,6 +9,10 @@ import ConfirmModal from "../components/confirmModal";
 export default function POS() {
   const { menuItems, addSale, addMenuItem, updateMenuItem, deleteMenuItem } = useData();
   
+  // 👇 CHECK KUNG OWNER ANG NAKA-LOGIN 👇
+  const currentUser = JSON.parse(localStorage.getItem("currentUser"));
+  const isOwner = currentUser?.role === "Owner";
+
   const [cart, setCart] = useState([]);
   const [paymentMethod, setPaymentMethod] = useState("Cash");
   const [qrData, setQrData] = useState(null);
@@ -60,8 +64,6 @@ export default function POS() {
   };
 
   const completeSale = (method, refNo) => {
-    const currentUser = JSON.parse(localStorage.getItem("currentUser"));
-    
     const receipt = {
       refNo,
       method,
@@ -95,12 +97,14 @@ export default function POS() {
   const handlePrint = () => window.print();
 
   const handleOpenAddItem = () => {
+    if (!isOwner) return; // 👈 PROTECTION PARA SA CASHIER
     setEditingItem(null);
     setItemFormData({ item_name: "", category: "Goat Dishes", unit_price: "", unit_cost: "", image_url: "" });
     setIsItemModalOpen(true);
   };
 
   const handleOpenEditItem = (item) => {
+    if (!isOwner) return; // 👈 PROTECTION PARA SA CASHIER
     setEditingItem(item.menu_item_id);
     setItemFormData({ ...item });
     setIsItemModalOpen(true);
@@ -108,6 +112,8 @@ export default function POS() {
 
   const handleSubmitItem = async (e) => {
     e.preventDefault();
+    if (!isOwner) return; // 👈 PROTECTION PARA SA CASHIER
+
     const data = {
       ...itemFormData,
       unit_price: parseFloat(itemFormData.unit_price),
@@ -124,11 +130,13 @@ export default function POS() {
 
   // --- DELETE CONFIRMATION LOGIC ---
   const confirmDeleteItem = (item) => {
+    if (!isOwner) return; // 👈 PROTECTION PARA SA CASHIER
     setTargetItem(item);
     setIsConfirmOpen(true);
   };
 
   const executeDelete = async () => {
+    if (!isOwner) return; // 👈 PROTECTION PARA SA CASHIER
     if (targetItem) {
       await deleteMenuItem(targetItem.menu_item_id);
       setIsConfirmOpen(false);
@@ -137,7 +145,7 @@ export default function POS() {
   };
 
   const handleImageUpload = (file) => {
-    if (!file) return;
+    if (!file || !isOwner) return; // 👈 PROTECTION PARA SA CASHIER
     const reader = new FileReader();
     reader.onloadend = () => {
       setItemFormData((prev) => ({ ...prev, image_url: reader.result }));
@@ -151,9 +159,13 @@ export default function POS() {
       <div className="flex-1 bg-white rounded-2xl shadow-sm border border-brand-100 p-4 md:p-6 flex flex-col overflow-hidden print:hidden h-[45vh] lg:h-full">
         <div className="flex justify-between items-center mb-4 shrink-0">
           <h3 className="text-xl font-bold text-brand-900">Menu Items</h3>
-          <button onClick={() => setIsMenuModalOpen(true)} className="btn-secondary py-1.5 px-3 text-sm flex items-center gap-2">
-            <Settings size={16} /> Manage Menu
-          </button>
+          
+          {/* 👇 OWNER LANG ANG PWDENG MAKAKITA NG BUTTON NA ITO 👇 */}
+          {isOwner && (
+            <button onClick={() => setIsMenuModalOpen(true)} className="btn-secondary py-1.5 px-3 text-sm flex items-center gap-2">
+              <Settings size={16} /> Manage Menu
+            </button>
+          )}
         </div>
         
         <div className="flex-1 overflow-y-auto pr-2 pb-4">
@@ -319,8 +331,8 @@ export default function POS() {
         </div>
       )}
 
-      {/* MANAGE MENU MODAL */}
-      {isMenuModalOpen && (
+      {/* MANAGE MENU MODAL (OWNER ONLY) */}
+      {isMenuModalOpen && isOwner && (
         <div className="fixed inset-0 bg-brand-950/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
           <div className="bg-white rounded-2xl shadow-2xl w-full max-w-3xl p-6 fade-in flex flex-col max-h-[90vh] relative">
             <div className="flex justify-between items-center mb-4 border-b border-brand-50 pb-4">
@@ -359,8 +371,8 @@ export default function POS() {
         </div>
       )}
 
-      {/* ADD / EDIT ITEM MODAL */}
-      {isItemModalOpen && (
+      {/* ADD / EDIT ITEM MODAL (OWNER ONLY) */}
+      {isItemModalOpen && isOwner && (
         <div className="fixed inset-0 bg-brand-950/80 backdrop-blur-sm flex items-center justify-center z-[60] p-4">
           <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 fade-in max-h-[90vh] overflow-y-auto">
             <h3 className="text-xl font-bold text-brand-900 mb-4">{editingItem ? "Edit Menu Item" : "Add New Menu Item"}</h3>
@@ -418,7 +430,7 @@ export default function POS() {
 
       {/* CUSTOM CONFIRM MODAL */}
       <ConfirmModal 
-        isOpen={isConfirmOpen}
+        isOpen={isConfirmOpen && isOwner}
         title="Delete Menu Item"
         message={`Are you sure you want to delete "${targetItem?.item_name}"? This action cannot be undone.`}
         onConfirm={executeDelete}

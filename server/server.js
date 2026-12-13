@@ -11,16 +11,13 @@ import cron from 'node-cron';
 import multer from 'multer';
 
 const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(path.dirname(__filename)); // Root folder path
+const __dirname = path.dirname(path.dirname(__filename));
 
 const app = express();
 app.use(cors());
 app.use(express.json({ limit: '50mb' }));
-
-// Serve built React app
 app.use(express.static(path.join(__dirname, 'dist')));
 
-// ===== DB POOL =====
 const db = mysql.createPool({
   host: process.env.DB_HOST || 'localhost',
   user: process.env.DB_USER || 'root',
@@ -38,16 +35,14 @@ db.query('SELECT 1')
 const BACKUP_DIR = path.join(__dirname, 'backups');
 const TEMP_UPLOAD_DIR = path.join(__dirname, 'temp_uploads');
 
-// Siguraduhing existing ang folders
 if (!fs.existsSync(BACKUP_DIR)) fs.mkdirSync(BACKUP_DIR, { recursive: true });
 if (!fs.existsSync(TEMP_UPLOAD_DIR)) fs.mkdirSync(TEMP_UPLOAD_DIR, { recursive: true });
 
-// ===== MULTER SETUP PARA SA UPLOAD =====
 const upload = multer({ dest: TEMP_UPLOAD_DIR });
 
 // ===== AUTOMATED DAILY BACKUP (node-cron) =====
-cron.schedule('30 22 * * *', async () => {
-    console.log('⏰ Running automated daily backup at 10:30 PM...');
+cron.schedule('0 3 * * *', async () => {
+    console.log('⏰ Running automated daily backup at 3:00 AM...');
     
     try {
         const today = new Date().toISOString().slice(0, 10); 
@@ -152,6 +147,18 @@ app.delete('/api/users/:id', async (req, res) => {
   }
 });
 
+// ===== UPDATE PROFILE =====
+app.put('/api/profile/:id', async (req, res) => {
+  try {
+    const { full_name, username } = req.body;
+    const [r] = await db.query(
+      'UPDATE users SET full_name = ?, username = ? WHERE user_id = ?',
+      [full_name, username, req.params.id]
+    );
+    res.json({ message: 'Profile updated!', affectedRows: r.affectedRows });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
 // ===== AUDIT LOGS =====
 app.get('/api/audit-logs', async (req, res) => {
   try {
@@ -241,12 +248,25 @@ app.post('/api/sales', async (req, res) => {
     const [sale] = await conn.query('INSERT INTO sales (user_id, total_amount) VALUES (?, ?)', [user_id, total_amount]);
     const sale_id = sale.insertId;
     await conn.query('INSERT INTO payments (sale_id, method, amount, reference_no) VALUES (?, ?, ?, ?)', [sale_id, payment_method, total_amount, reference_no]);
+    
     for (const it of items) {
       await conn.query('INSERT INTO sale_items (sale_id, menu_item_id, quantity, unit_price) VALUES (?, ?, ?, ?)', [sale_id, it.menu_item_id, it.quantity, it.unit_price]);
+      
       await conn.query(
         `UPDATE inventory_items i JOIN menu_item_inventory r ON r.inventory_item_id = i.inventory_item_id SET i.quantity_on_hand = GREATEST(0, i.quantity_on_hand - r.qty_used * ?) WHERE r.menu_item_id = ?`,
         [it.quantity, it.menu_item_id]
       );
+
+      const [recipeItems] = await conn.query(
+        `SELECT inventory_item_id, qty_used FROM menu_item_inventory WHERE menu_item_id = ?`, 
+        [it.menu_item_id]
+      );
+      for (const ri of recipeItems) {
+        await conn.query(
+          `INSERT INTO inventory_transactions (inventory_item_id, user_id, transaction_type, quantity, transaction_date) VALUES (?, ?, 'Stock Out', ?, NOW())`,
+          [ri.inventory_item_id, user_id, ri.qty_used * it.quantity]
+        );
+      }
     }
     await conn.commit();
     res.json({ message: 'Sale recorded!', sale_id });
@@ -274,11 +294,30 @@ app.get('/api/expenses', async (req, res) => {
 });
 
 app.post('/api/expenses', async (req, res) => {
+  const conn = await db.getConnection();
   try {
-    const { user_id, expense_date, description, amount } = req.body;
-    const [r] = await db.query('INSERT INTO expenses (user_id, expense_date, description, amount) VALUES (?, ?, ?, ?)', [user_id, expense_date, description, amount]);
+    await conn.beginTransaction();
+    const { user_id, expense_date, description, amount, inventory_item_id, quantity_added } = req.body;
+    
+    const [r] = await conn.query('INSERT INTO expenses (user_id, expense_date, description, amount) VALUES (?, ?, ?, ?)', [user_id, expense_date, description, amount]);
+    
+    if (inventory_item_id && quantity_added) {
+      await conn.query(
+        'UPDATE inventory_items SET quantity_on_hand = quantity_on_hand + ? WHERE inventory_item_id = ?',
+        [quantity_added, inventory_item_id]
+      );
+      await conn.query(
+        'INSERT INTO inventory_transactions (inventory_item_id, user_id, transaction_type, quantity, transaction_date) VALUES (?, ?, "Stock In", ?, NOW())',
+        [inventory_item_id, user_id, quantity_added]
+      );
+    }
+
+    await conn.commit();
     res.json({ message: 'Expense recorded!', expense_id: r.insertId });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) {
+    await conn.rollback();
+    res.status(500).json({ error: err.message });
+  } finally { conn.release(); }
 });
 
 app.put('/api/expenses/:id', async (req, res) => {
@@ -396,7 +435,7 @@ app.get('/api/backups/download/:id', async (req, res) => {
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
-// ===== IMPORT BACKUP =====
+// ===== SMART IMPORT BACKUP (MERGE - HINDI NAGBUBURA AT HINDI NAG-ERROR) =====
 app.post('/api/backups/import', upload.single('backupFile'), async (req, res) => {
   if (!req.file) return res.status(400).json({ error: "No file uploaded" });
   const tempPath = req.file.path;
@@ -406,13 +445,31 @@ app.post('/api/backups/import', upload.single('backupFile'), async (req, res) =>
     return res.status(400).json({ error: "Invalid file type. Please upload a .sql file." });
   }
 
-  const args = ['-h', process.env.DB_HOST || 'localhost', '-u', process.env.DB_USER || 'root', process.env.DB_NAME || 'kambingan_db'];
+  try {
+    let sqlContent = fs.readFileSync(tempPath, 'utf8');
 
-  execFile(process.env.MYSQL_PATH || 'mysql', args, { env: { ...process.env, MYSQL_PWD: process.env.DB_PASSWORD } }, (err) => {
-    fs.unlinkSync(tempPath); // Burahin ang temp file
-    if (err) return res.status(500).json({ error: 'Import failed: ' + err.message });
-    res.json({ message: 'Database imported successfully!' });
-  }).stdin.end(fs.readFileSync(tempPath)); 
+    // 👇 ANG FIX: Gawing IF NOT EXISTS ang CREATE TABLE, at INSERT IGNORE ang INSERT
+    sqlContent = sqlContent.replace(/CREATE TABLE /gi, 'CREATE TABLE IF NOT EXISTS ');
+    sqlContent = sqlContent.replace(/INSERT INTO /gi, 'INSERT IGNORE INTO ');
+    
+    // Alisin ang DROP TABLE at DELETE para hindi mabura ang current data
+    sqlContent = sqlContent.replace(/DELETE FROM .*?;/gi, '');
+    sqlContent = sqlContent.replace(/DROP TABLE IF EXISTS .*?;/gi, '');
+
+    fs.writeFileSync(tempPath, sqlContent);
+
+    const args = ['-h', process.env.DB_HOST || 'localhost', '-u', process.env.DB_USER || 'root', process.env.DB_NAME || 'kambingan_db'];
+    
+    execFile(process.env.MYSQL_PATH || 'mysql', args, { env: { ...process.env, MYSQL_PWD: process.env.DB_PASSWORD } }, (err) => {
+      fs.unlinkSync(tempPath);
+      if (err) return res.status(500).json({ error: 'Import failed: ' + err.message });
+      res.json({ message: 'Database imported successfully! (Merged safely, no data was deleted)' });
+    }).stdin.end(fs.readFileSync(tempPath));
+    
+  } catch (err) {
+    if (fs.existsSync(tempPath)) fs.unlinkSync(tempPath);
+    res.status(500).json({ error: err.message });
+  }
 });
 
 app.delete('/api/backups/:id', async (req, res) => {

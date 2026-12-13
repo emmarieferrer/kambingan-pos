@@ -14,9 +14,10 @@ export default function Sidebar({ closeMenu, width, setWidth, isResizing, setIsR
   const isOwner = currentUser?.role === "Owner";
   const isCollapsed = width < 160;
 
+  // 👇 LOGOUT HANDLER 👇
   const handleLogout = () => {
     localStorage.removeItem("currentUser");
-    window.location.href = "/"; 
+    window.location.href = "/";
   };
 
   useEffect(() => {
@@ -80,7 +81,7 @@ export default function Sidebar({ closeMenu, width, setWidth, isResizing, setIsR
       style={{ width: width }} 
     >
       
-      {/* 👇 DRAG HANDLE: Naka-lg:flex para desktop lang siya mahahawakan 👇 */}
+      {/* DRAG HANDLE */}
       <div 
         onMouseDown={startResizing}
         className="hidden lg:flex absolute -right-2 top-0 w-4 h-full cursor-ew-resize z-50 group items-center justify-center"
@@ -110,7 +111,6 @@ export default function Sidebar({ closeMenu, width, setWidth, isResizing, setIsR
           )}
         </div>
 
-        {/* 👇 MOBILE CLOSE BUTTON (X) 👇 */}
         <button onClick={closeMenu} className={`lg:hidden text-brand-300 hover:text-white p-1 rounded-lg shrink-0 ${isCollapsed ? 'hidden' : 'block'}`}>
           <X size={24} />
         </button>
@@ -122,7 +122,7 @@ export default function Sidebar({ closeMenu, width, setWidth, isResizing, setIsR
           <NavLink
             key={link.path}
             to={link.path}
-            onClick={closeMenu} // 👈 Sinasara ang drawer kapag may pinindot sa mobile
+            onClick={closeMenu}
             className={({ isActive }) =>
               `flex items-center px-4 py-3 rounded-xl transition-all duration-200 text-sm font-bold relative group/item overflow-hidden
               ${isActive ? "bg-white text-brand-900 shadow-md" : "text-brand-100 hover:bg-brand-800 hover:text-white"}
@@ -151,11 +151,13 @@ export default function Sidebar({ closeMenu, width, setWidth, isResizing, setIsR
         ))}
       </nav>
       
-      {/* LOGOUT BUTTON */}
+      {/* ===== 👇 LOGOUT BUTTON (pinalitan ang My Profile) 👇 ===== */}
+          {/* ===== LOGOUT BUTTON ===== */}
       <div className={`p-4 border-t border-brand-800 mt-auto shrink-0 ${isCollapsed ? "px-2" : ""}`}>
-        <button 
+        <button
           onClick={handleLogout}
-          className={`w-full flex items-center px-4 py-3 rounded-xl transition-all duration-200 text-sm font-bold text-brand-100 hover:bg-brand-800 hover:text-white relative group/item overflow-hidden
+          className={`w-full flex items-center px-4 py-3 rounded-xl transition-all duration-200 text-sm font-bold relative group/item overflow-hidden
+            text-brand-100 hover:bg-brand-800 hover:text-white
             ${isCollapsed ? "justify-center px-0" : "gap-3"}`}
         >
           <div className="min-w-[22px] flex justify-center shrink-0">

@@ -6,9 +6,15 @@ import AlertModal from "../components/alertModal";
 
 export default function Expenses() {
   const { expenses, addExpense, deleteExpense, stats, saveDailyClosing } = useData();
+
+  // 👇 HELPER: Local Date (Hindi UTC)
+  const getLocalDate = () => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  };
   
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [formData, setFormData] = useState({ description: "", amount: "", expense_date: new Date().toISOString().slice(0,10) });
+  const [formData, setFormData] = useState({ description: "", amount: "", expense_date: getLocalDate() });
 
   const [isClosingModalOpen, setIsClosingModalOpen] = useState(false);
   const [actualCash, setActualCash] = useState("");
@@ -18,7 +24,8 @@ export default function Expenses() {
 
   const [alertConfig, setAlertConfig] = useState({ isOpen: false, title: "", message: "", type: "success" });
 
-  const [filterDate, setFilterDate] = useState("");
+  // 👇 Default na naka-set sa local current date
+  const [filterDate, setFilterDate] = useState(getLocalDate());
 
   const filteredExpenses = expenses.filter((exp) => {
     if (!filterDate) return true;
@@ -33,20 +40,22 @@ export default function Expenses() {
       user_id: 1
     });
     setIsModalOpen(false);
-    setFormData({ description: "", amount: "", expense_date: new Date().toISOString().slice(0,10) });
+    setFormData({ description: "", amount: "", expense_date: getLocalDate() });
   };
+
+  // 👇 Expected Cash = Sales - Expenses
+  const expectedCash = stats.todaySales - stats.todayExpenses;
 
   const handleCloseDay = async () => {
     const actual = parseFloat(actualCash) || 0;
-    const expected = stats.todaySales;
-    const variance = actual - expected; 
+    const variance = actual - expectedCash; 
 
-    const result = await saveDailyClosing(actual, expected, variance);
+    const result = await saveDailyClosing(actual, expectedCash, variance);
     if (result.success) {
       setAlertConfig({ 
         isOpen: true, 
         title: "Day Closed!", 
-        message: `Expected: ₱${expected.toFixed(2)}\nActual: ₱${actual.toFixed(2)}\nVariance: ₱${variance.toFixed(2)}`, 
+        message: `Expected Cash: ₱${expectedCash.toFixed(2)}\nActual Cash: ₱${actual.toFixed(2)}\nVariance: ₱${variance.toFixed(2)}`, 
         type: "success" 
       });
       setIsClosingModalOpen(false);
@@ -87,7 +96,6 @@ export default function Expenses() {
           
           <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
             
-            {/* 👇 DATE FILTER NA SAKTO LANG ANG SPACING 👇 */}
             <div className="relative w-full sm:w-auto">
               <input 
                 type="date" 
@@ -217,21 +225,21 @@ export default function Expenses() {
             <div className="bg-brand-50 rounded-xl p-4 mb-4 space-y-2">
               <div className="flex justify-between text-sm">
                 <span className="text-brand-600 font-medium">Expected Cash:</span>
-                <span className="font-bold text-brand-900 tabular-nums">₱{Number(stats.todaySales || 0).toFixed(2)}</span>
+                <span className="font-bold text-brand-900 tabular-nums">₱{Number(expectedCash || 0).toFixed(2)}</span>
               </div>
-              <p className="text-[10px] text-brand-500 italic">Ito ang total ng lahat ng benta mo ngayong araw.</p>
+              <p className="text-[10px] text-brand-500 italic">Total Sales (₱{Number(stats.todaySales || 0).toFixed(2)}) - Expenses (₱{Number(stats.todayExpenses || 0).toFixed(2)})</p>
             </div>
             <div className="mb-4">
               <label className="block text-sm font-bold text-brand-800 mb-2">Actual Cash in Drawer (₱)</label>
               <input required type="number" step="0.01" className="input-field text-lg font-bold" value={actualCash} onChange={(e) => setActualCash(e.target.value)} placeholder="0.00" autoFocus />
             </div>
             {actualCash && (
-              <div className={`p-3 rounded-xl mb-4 border ${parseFloat(actualCash) >= stats.todaySales ? 'bg-green-50 border-green-200 text-green-700' : 'bg-red-50 border-red-200 text-red-700'}`}>
+              <div className={`p-3 rounded-xl mb-4 border ${parseFloat(actualCash) >= expectedCash ? 'bg-green-50 border-green-200 text-green-700' : 'bg-red-50 border-red-200 text-red-700'}`}>
                 <div className="flex justify-between text-sm font-bold">
                   <span>Variance:</span>
-                  <span>₱{(parseFloat(actualCash) - stats.todaySales).toFixed(2)}</span>
+                  <span>₱{(parseFloat(actualCash) - expectedCash).toFixed(2)}</span>
                 </div>
-                <p className="text-[10px] mt-1 font-medium">{parseFloat(actualCash) >= stats.todaySales ? "Sobra (Overage)" : "Kulang (Shortage)"}</p>
+                <p className="text-[10px] mt-1 font-medium">{parseFloat(actualCash) >= expectedCash ? "Sobra (Overage)" : "Kulang (Shortage)"}</p>
               </div>
             )}
             <div className="flex gap-3 pt-2">
