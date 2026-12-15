@@ -248,17 +248,14 @@ app.post('/api/sales', async (req, res) => {
     const [sale] = await conn.query('INSERT INTO sales (user_id, total_amount) VALUES (?, ?)', [user_id, total_amount]);
     const sale_id = sale.insertId;
     await conn.query('INSERT INTO payments (sale_id, method, amount, reference_no) VALUES (?, ?, ?, ?)', [sale_id, payment_method, total_amount, reference_no]);
-    
-    for (const it of items) {
-      await conn.query('INSERT INTO sale_items (sale_id, menu_item_id, quantity, unit_price) VALUES (?, ?, ?, ?)', [sale_id, it.menu_item_id, it.quantity, it.unit_price]);
-      
-      await conn.query(
-        `UPDATE inventory_items i JOIN menu_item_inventory r ON r.inventory_item_id = i.inventory_item_id SET i.quantity_on_hand = GREATEST(0, i.quantity_on_hand - r.qty_used * ?) WHERE r.menu_item_id = ?`,
-        [it.quantity, it.menu_item_id]
-      );
 
+    for (const it of items) {
+      // Ang trigger na Auto_Deduct_Inventory ang nagbabawas ng stock pagka-insert dito
+      await conn.query('INSERT INTO sale_items (sale_id, menu_item_id, quantity, unit_price) VALUES (?, ?, ?, ?)', [sale_id, it.menu_item_id, it.quantity, it.unit_price]);
+
+      // Ang API ang nagla-log ng Stock Out sa inventory_transactions
       const [recipeItems] = await conn.query(
-        `SELECT inventory_item_id, qty_used FROM menu_item_inventory WHERE menu_item_id = ?`, 
+        `SELECT inventory_item_id, qty_used FROM menu_item_inventory WHERE menu_item_id = ?`,
         [it.menu_item_id]
       );
       for (const ri of recipeItems) {
@@ -268,6 +265,7 @@ app.post('/api/sales', async (req, res) => {
         );
       }
     }
+
     await conn.commit();
     res.json({ message: 'Sale recorded!', sale_id });
   } catch (err) {

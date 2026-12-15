@@ -28,21 +28,19 @@ function App() {
       />
       
       {/* ===== PROTECTED ROUTES (may Layout/Sidebar) ===== */}
-      <Route element={<Layout />}>
-        {/* 👇 CASHIER + OWNER PWEDE */}
-        <Route path="/pos" element={<POS />} />
-        <Route path="/expenses" element={<Expenses />} />
+<Route element={<Layout />}>
+  {/* 👇 CASHIER + OWNER PWEDE */}
+  <Route path="/pos" element={<POS />} />
 
-        {/* 👇 OWNER LANG */}
-        <Route path="/dashboard" element={isOwner ? <Dashboard /> : <Navigate to="/pos" replace />} />
-        <Route path="/inventory" element={isOwner ? <Inventory /> : <Navigate to="/pos" replace />} />
-        <Route path="/reports" element={isOwner ? <Reports /> : <Navigate to="/pos" replace />} />
-        <Route path="/backups" element={isOwner ? <Backups /> : <Navigate to="/pos" replace />} />
-        <Route path="/audit-logs" element={isOwner ? <AuditLogs /> : <Navigate to="/pos" replace />} />
-        <Route path="/users" element={isOwner ? <Users /> : <Navigate to="/pos" replace />} />
-
-        {/* ❌ /profile route — WALA NA (tinanggal na sa sidebar) */}
-      </Route>
+  {/* 👇 OWNER LANG */}
+  <Route path="/expenses" element={isOwner ? <Expenses /> : <Navigate to="/pos" replace />} />
+  <Route path="/dashboard" element={isOwner ? <Dashboard /> : <Navigate to="/pos" replace />} />
+  <Route path="/inventory" element={isOwner ? <Inventory /> : <Navigate to="/pos" replace />} />
+  <Route path="/reports" element={isOwner ? <Reports /> : <Navigate to="/pos" replace />} />
+  <Route path="/backups" element={isOwner ? <Backups /> : <Navigate to="/pos" replace />} />
+  <Route path="/audit-logs" element={isOwner ? <AuditLogs /> : <Navigate to="/pos" replace />} />
+  <Route path="/users" element={isOwner ? <Users /> : <Navigate to="/pos" replace />} />
+</Route>
 
       {/* ===== FALLBACK ===== */}
       <Route path="*" element={<Navigate to="/" replace />} />
