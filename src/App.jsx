@@ -3,6 +3,8 @@ import Layout from "./components/layout";
 import Login from "./pages/login";
 import Dashboard from "./pages/dashboard";
 import POS from "./pages/pos";
+import MenuManagement from "./pages/menu_management";
+import CashierReport from "./pages/cashier_report";
 import Inventory from "./pages/inventory"; 
 import Expenses from "./pages/expenses"; 
 import Reports from "./pages/report"; 
@@ -28,19 +30,21 @@ function App() {
       />
       
       {/* ===== PROTECTED ROUTES (may Layout/Sidebar) ===== */}
-<Route element={<Layout />}>
-  {/* 👇 CASHIER + OWNER PWEDE */}
-  <Route path="/pos" element={<POS />} />
+      <Route element={<Layout />}>
+        {/* 👇 CASHIER + OWNER PWEDE */}
+        <Route path="/pos" element={<POS />} />
+        <Route path="/cashier-report" element={<CashierReport />} />
 
-  {/* 👇 OWNER LANG */}
-  <Route path="/expenses" element={isOwner ? <Expenses /> : <Navigate to="/pos" replace />} />
-  <Route path="/dashboard" element={isOwner ? <Dashboard /> : <Navigate to="/pos" replace />} />
-  <Route path="/inventory" element={isOwner ? <Inventory /> : <Navigate to="/pos" replace />} />
-  <Route path="/reports" element={isOwner ? <Reports /> : <Navigate to="/pos" replace />} />
-  <Route path="/backups" element={isOwner ? <Backups /> : <Navigate to="/pos" replace />} />
-  <Route path="/audit-logs" element={isOwner ? <AuditLogs /> : <Navigate to="/pos" replace />} />
-  <Route path="/users" element={isOwner ? <Users /> : <Navigate to="/pos" replace />} />
-</Route>
+        {/* 👇 OWNER LANG */}
+        <Route path="/dashboard" element={isOwner ? <Dashboard /> : <Navigate to="/pos" replace />} />
+        <Route path="/menu_management" element={isOwner ? <MenuManagement /> : <Navigate to="/pos" replace />} />
+        <Route path="/inventory" element={isOwner ? <Inventory /> : <Navigate to="/pos" replace />} />
+        <Route path="/expenses" element={isOwner ? <Expenses /> : <Navigate to="/pos" replace />} />
+        <Route path="/reports" element={isOwner ? <Reports /> : <Navigate to="/pos" replace />} />
+        <Route path="/backups" element={isOwner ? <Backups /> : <Navigate to="/pos" replace />} />
+        <Route path="/audit-logs" element={isOwner ? <AuditLogs /> : <Navigate to="/pos" replace />} />
+        <Route path="/users" element={isOwner ? <Users /> : <Navigate to="/pos" replace />} />
+      </Route>
 
       {/* ===== FALLBACK ===== */}
       <Route path="*" element={<Navigate to="/" replace />} />

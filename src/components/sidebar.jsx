@@ -3,7 +3,7 @@ import { NavLink } from "react-router-dom";
 import { useData } from "../context/DataContext";
 import { 
   LayoutDashboard, ShoppingCart, Package, Wallet, TrendingUp, 
-  DatabaseBackup, ScrollText, Users, UtensilsCrossed, LogOut, X
+  DatabaseBackup, ScrollText, Users, UtensilsCrossed, LogOut, X, ClipboardList
 } from "lucide-react"; 
 
 export default function Sidebar({ closeMenu, width, setWidth, isResizing, setIsResizing }) {
@@ -14,7 +14,6 @@ export default function Sidebar({ closeMenu, width, setWidth, isResizing, setIsR
   const isOwner = currentUser?.role === "Owner";
   const isCollapsed = width < 160;
 
-  // 👇 LOGOUT HANDLER 👇
   const handleLogout = () => {
     localStorage.removeItem("currentUser");
     window.location.href = "/";
@@ -59,12 +58,13 @@ export default function Sidebar({ closeMenu, width, setWidth, isResizing, setIsR
 
   let links = [
     { path: "/pos", label: "Point of Sale", icon: <ShoppingCart size={22} /> },
+    { path: "/cashier-report", label: "My Reports", icon: <TrendingUp size={22} /> },
   ];
 
   if (isOwner) {
     links = [
       { path: "/dashboard", label: "Dashboard", icon: <LayoutDashboard size={22} /> },
-      { path: "/pos", label: "Point of Sale", icon: <ShoppingCart size={22} /> },
+      { path: "/menu_management", label: "Menu Management", icon: <ClipboardList size={22} /> },
       { path: "/inventory", label: "Inventory", icon: <Package size={22} /> },
       { path: "/expenses", label: "Expenses", icon: <Wallet size={22} /> },
       { path: "/reports", label: "Reports", icon: <TrendingUp size={22} /> },
@@ -151,8 +151,7 @@ export default function Sidebar({ closeMenu, width, setWidth, isResizing, setIsR
         ))}
       </nav>
       
-      {/* ===== 👇 LOGOUT BUTTON (pinalitan ang My Profile) 👇 ===== */}
-          {/* ===== LOGOUT BUTTON ===== */}
+      {/* ===== LOGOUT BUTTON ===== */}
       <div className={`p-4 border-t border-brand-800 mt-auto shrink-0 ${isCollapsed ? "px-2" : ""}`}>
         <button
           onClick={handleLogout}

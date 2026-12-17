@@ -28,6 +28,8 @@ export default function Layout() {
 
   const getPageTitle = (path) => {
     if (path.includes("dashboard")) return "Dashboard Overview";
+    if (path.includes("menu_management")) return "Menu Management";
+    if (path.includes("cashier-report")) return "My Sales Report";
     if (path.includes("pos")) return "Point of Sale (POS)";
     if (path.includes("inventory")) return "Inventory Management";
     if (path.includes("expenses")) return "Expenses & Closing";

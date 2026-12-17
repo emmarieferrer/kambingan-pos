@@ -77,7 +77,10 @@ export function DataProvider({ children }) {
       if (!res.ok) throw new Error(result.error || "Failed to add item");
       setMenuItems((prev) => [...prev, { ...data, menu_item_id: result.menu_item_id, active: true }]);
       logAction(`Added menu item: ${data.item_name}`);
-    } catch (err) { alert(`❌ Error adding item: ${err.message}`); }
+      return { success: true };
+    } catch (err) {
+      return { success: false, error: err.message };
+    }
   };
 
   const updateMenuItem = async (id, data) => {
@@ -87,7 +90,10 @@ export function DataProvider({ children }) {
       if (!res.ok) throw new Error(result.error || "Failed to update item");
       setMenuItems((prev) => prev.map((m) => (m.menu_item_id === id ? { ...m, ...data } : m)));
       logAction(`Updated menu item: ${data.item_name}`);
-    } catch (err) { alert(`❌ Error updating item: ${err.message}`); }
+      return { success: true };
+    } catch (err) {
+      return { success: false, error: err.message };
+    }
   };
 
   const deleteMenuItem = async (id) => {
@@ -97,7 +103,10 @@ export function DataProvider({ children }) {
       if (!res.ok) throw new Error(result.error || "Failed to delete item");
       setMenuItems((prev) => prev.filter((m) => m.menu_item_id !== id));
       logAction(`Deleted menu item #${id}`);
-    } catch (err) { alert(`❌ Error deleting item: ${err.message}`); }
+      return { success: true };
+    } catch (err) {
+      return { success: false, error: err.message };
+    }
   };
 
   // ===== INVENTORY =====
@@ -105,28 +114,39 @@ export function DataProvider({ children }) {
     try {
       const res = await fetch(`${API_URL}/inventory`, { method: "POST", headers: jsonHeaders, body: JSON.stringify(data) });
       const result = await res.json();
-      if (!res.ok) throw new Error(result.error);
+      if (!res.ok) throw new Error(result.error || "Failed to add item");
       setInventory((prev) => [...prev, { ...data, inventory_item_id: result.inventory_item_id }]);
       logAction(`Added inventory item: ${data.item_name}`);
-    } catch (err) { alert(`❌ Error: ${err.message}`); }
+      return { success: true };
+    } catch (err) {
+      return { success: false, error: err.message };
+    }
   };
 
   const updateInventoryItem = async (id, data) => {
     try {
       const res = await fetch(`${API_URL}/inventory/${id}`, { method: "PUT", headers: jsonHeaders, body: JSON.stringify(data) });
-      if (!res.ok) throw new Error("Failed to update");
+      const result = await res.json();
+      if (!res.ok) throw new Error(result.error || "Failed to update");
       setInventory((prev) => prev.map((i) => (i.inventory_item_id === id ? { ...i, ...data } : i)));
       logAction(`Updated inventory item: ${data.item_name}`);
-    } catch (err) { alert(`❌ Error: ${err.message}`); }
+      return { success: true };
+    } catch (err) {
+      return { success: false, error: err.message };
+    }
   };
 
   const deleteInventoryItem = async (id) => {
     try {
       const res = await fetch(`${API_URL}/inventory/${id}`, { method: "DELETE" });
-      if (!res.ok) throw new Error("Failed to delete");
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to delete");
       setInventory((prev) => prev.filter((i) => i.inventory_item_id !== id));
       logAction(`Deleted inventory item #${id}`);
-    } catch (err) { alert(`❌ Error: ${err.message}`); }
+      return { success: true };
+    } catch (err) {
+      return { success: false, error: err.message };
+    }
   };
 
   // ===== RECIPE MANAGEMENT =====
@@ -151,30 +171,37 @@ export function DataProvider({ children }) {
   const deleteRecipeItem = async (id) => {
     try {
       const res = await fetch(`${API_URL}/recipes/${id}`, { method: "DELETE" });
-      return res.ok;
-    } catch (err) { return false; }
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to delete recipe");
+      return true;
+    } catch (err) {
+      console.error("deleteRecipeItem error:", err.message);
+      return false;
+    }
   };
 
   // ===== EXPENSES (UPDATED) =====
   const addExpense = async (data) => {
     try {
-      const res = await fetch(`${API_URL}/expenses`, { 
-        method: "POST", 
-        headers: jsonHeaders, 
-        body: JSON.stringify(data) 
+      const res = await fetch(`${API_URL}/expenses`, {
+        method: "POST",
+        headers: jsonHeaders,
+        body: JSON.stringify(data)
       });
       const result = await res.json();
-      if (!res.ok) throw new Error(result.error);
-      
+      if (!res.ok) throw new Error(result.error || "Failed to add expense");
+
       setExpenses((prev) => [{ ...data, expense_id: result.expense_id }, ...prev]);
       logAction(`Recorded expense: ${data.description} (₱${data.amount})`);
 
-      // Kung may kasamang stock update, i-refresh ang inventory para makita agad ang dagdag
       if (data.inventory_item_id && data.quantity_added) {
         const invRes = await fetch(`${API_URL}/inventory`);
         if (invRes.ok) setInventory(await invRes.json());
       }
-    } catch (err) { alert(`❌ Error: ${err.message}`); }
+      return { success: true };
+    } catch (err) {
+      return { success: false, error: err.message };
+    }
   };
 
   const deleteExpense = async (id) => {
@@ -183,27 +210,33 @@ export function DataProvider({ children }) {
       if (!res.ok) throw new Error("Failed to delete");
       setExpenses((prev) => prev.filter((e) => e.expense_id !== id));
       logAction(`Deleted expense #${id}`);
-    } catch (err) { alert(`❌ Error: ${err.message}`); }
+      return { success: true };
+    } catch (err) {
+      return { success: false, error: err.message };
+    }
   };
 
   // ===== USERS =====
   const addUser = async (data) => {
     try {
-      const res = await fetch(`${API_URL}/users`, { 
-        method: "POST", 
-        headers: jsonHeaders, 
+      const res = await fetch(`${API_URL}/users`, {
+        method: "POST",
+        headers: jsonHeaders,
         body: JSON.stringify({
           full_name: data.full_name,
           username: data.username,
           role: data.role,
           password: data.password
-        }) 
+        })
       });
       const result = await res.json();
-      if (!res.ok) throw new Error(result.error);
+      if (!res.ok) throw new Error(result.error || "Failed to add user");
       setUsers((prev) => [...prev, { ...data, user_id: result.user_id, active: true }]);
       logAction(`Added user: ${data.username}`);
-    } catch (err) { alert(`❌ Error: ${err.message}`); }
+      return { success: true };
+    } catch (err) {
+      return { success: false, error: err.message };
+    }
   };
 
   const deleteUser = async (id) => {
@@ -212,7 +245,10 @@ export function DataProvider({ children }) {
       if (!res.ok) throw new Error("Failed to delete");
       setUsers((prev) => prev.filter((u) => u.user_id !== id));
       logAction(`Deleted user #${id}`);
-    } catch (err) { alert(`❌ Error: ${err.message}`); }
+      return { success: true };
+    } catch (err) {
+      return { success: false, error: err.message };
+    }
   };
 
   // ===== SALES =====
@@ -243,7 +279,10 @@ export function DataProvider({ children }) {
       if (!res.ok) throw new Error("Failed to delete sale");
       setSales((prev) => prev.filter((s) => s.sale_id !== id));
       logAction(`Deleted sale #${id}`);
-    } catch (err) { alert(`❌ Error: ${err.message}`); }
+      return { success: true };
+    } catch (err) {
+      return { success: false, error: err.message };
+    }
   };
 
   // ===== BACKUPS =====
@@ -266,7 +305,10 @@ export function DataProvider({ children }) {
       if (!res.ok) throw new Error("Failed to delete backup");
       setBackups((prev) => prev.filter((b) => b.backup_id !== id));
       logAction(`Deleted backup #${id}`);
-    } catch (err) { alert(`❌ Error: ${err.message}`); }
+      return { success: true };
+    } catch (err) {
+      return { success: false, error: err.message };
+    }
   };
 
   // ===== DAILY CLOSING =====
@@ -293,7 +335,7 @@ export function DataProvider({ children }) {
         })
       });
       const result = await res.json();
-      if (!res.ok) throw new Error(result.error);
+      if (!res.ok) throw new Error(result.error || "Failed to save daily closing");
       logAction(`Closed day (${todayStr}) - Variance: ₱${variance.toFixed(2)}`);
       return { success: true, message: "Day closed successfully!" };
     } catch (err) {

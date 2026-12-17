@@ -11,7 +11,6 @@ export default function Backups() {
   const [targetBackup, setTargetBackup] = useState(null);
   const [alertConfig, setAlertConfig] = useState({ isOpen: false, title: "", message: "", type: "success" });
 
-  // State at ref para sa Import
   const [isImporting, setIsImporting] = useState(false);
   const fileInputRef = useRef(null);
 
@@ -20,7 +19,7 @@ export default function Backups() {
     if (result?.error) {
       setAlertConfig({ isOpen: true, title: "Backup Failed", message: result.error, type: "error" });
     } else {
-      setAlertConfig({ isOpen: true, title: "Backup Successful", message: `File: ${result.backup_filename}`, type: "success" });
+      setAlertConfig({ isOpen: true, title: "Saved Successfully", message: `Backup created: ${result.backup_filename}`, type: "success" });
     }
   };
 
@@ -41,7 +40,6 @@ export default function Backups() {
     const file = event.target.files[0];
     if (!file) return;
 
-    // Warning bago mag-proceed
     if (!window.confirm("⚠️ WARNING: Importing a backup will OVERWRITE all current data (sales, users, inventory). Are you sure you want to proceed?")) {
       event.target.value = null; 
       return;
@@ -78,11 +76,20 @@ export default function Backups() {
     setIsConfirmOpen(true);
   };
 
-  const executeDelete = () => {
-    if (targetBackup) {
-      deleteBackup(targetBackup.backup_id);
-      setIsConfirmOpen(false);
-      setTargetBackup(null);
+  // 👇 ASYNC executeDelete — await delete + show success/error 👇
+  const executeDelete = async () => {
+    if (!targetBackup) return;
+    const name = targetBackup.backup_filename;
+    const id = targetBackup.backup_id;
+
+    setIsConfirmOpen(false);
+    setTargetBackup(null);
+
+    const result = await deleteBackup(id);
+    if (result?.success) {
+      setAlertConfig({ isOpen: true, title: "Deleted Successfully", message: `"${name}" has been deleted.`, type: "success" });
+    } else {
+      setAlertConfig({ isOpen: true, title: "Delete Failed", message: result?.error || "Failed to delete backup.", type: "error" });
     }
   };
 

@@ -1,163 +1,238 @@
-import { useState } from "react";
-import { useData } from "../context/DataContext";
-import { Banknote, TrendingDown, TrendingUp, Printer, X } from "lucide-react";
+import { useState, useMemo } from "react";
+import { Printer, Wallet, TrendingDown, TrendingUp, FileText } from "lucide-react";
+import { useData, localDate } from "../context/DataContext";
 
 export default function Reports() {
   const { sales, expenses } = useData();
-  
-  // 👇 FIX: Gamitin ang local date imbes na UTC
-  const getLocalDate = () => {
-    const d = new Date();
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-  };
-  const [selectedDate, setSelectedDate] = useState(getLocalDate());
 
-  const filteredSales = sales.filter(s => s.sale_datetime && s.sale_datetime.slice(0, 10) === selectedDate);
-  const filteredExpenses = expenses.filter(e => e.expense_date === selectedDate);
+  const [period, setPeriod] = useState("daily"); // daily | weekly | monthly
 
-  const totalSales = filteredSales.reduce((sum, s) => sum + Number(s.total_amount || 0), 0);
-  const totalExpenses = filteredExpenses.reduce((sum, e) => sum + Number(e.amount || 0), 0);
-  const profit = totalSales - totalExpenses;
+  const todayStr = localDate(new Date());
 
-  const handlePrint = () => {
-    window.print();
-  };
+  // Date boundaries para sa Daily / Weekly / Monthly
+  const { rangeStart, rangeEnd, periodLabel } = useMemo(() => {
+    const now = new Date();
+    if (period === "daily") {
+      return { rangeStart: todayStr, rangeEnd: todayStr, periodLabel: "Today" };
+    }
+    if (period === "weekly") {
+      const mondayOffset = (now.getDay() + 6) % 7;
+      const monday = new Date(now);
+      monday.setDate(now.getDate() - mondayOffset);
+      const sunday = new Date(monday);
+      sunday.setDate(monday.getDate() + 6);
+      return {
+        rangeStart: localDate(monday),
+        rangeEnd: localDate(sunday),
+        periodLabel: "This Week",
+      };
+    }
+    const first = new Date(now.getFullYear(), now.getMonth(), 1);
+    const last = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+    return {
+      rangeStart: localDate(first),
+      rangeEnd: localDate(last),
+      periodLabel: "This Month",
+    };
+  }, [period, todayStr]);
 
-  const cards = [
-    { 
-      title: "Total Sales", 
-      value: totalSales, 
-      icon: <Banknote size={22} />, 
-      containerClass: "bg-brand-50 border-brand-100", 
-      textColor: "text-brand-800",
-      labelColor: "text-brand-600",
-      iconClass: "text-brand-600",
-      subtitle: `${filteredSales.length} transactions`
-    },
-    { 
-      title: "Total Expenses", 
-      value: totalExpenses, 
-      icon: <TrendingDown size={22} />, 
-      containerClass: "bg-brand-900 border-brand-800 shadow-md", 
-      textColor: "text-white",
-      labelColor: "text-brand-200",
-      iconClass: "text-brand-300",
-      subtitle: `${filteredExpenses.length} recorded expenses`
-    },
-    { 
-      title: "Net Profit", 
-      value: profit, 
-      icon: <TrendingUp size={22} />, 
-      containerClass: "bg-white border-brand-200", 
-      textColor: "text-brand-900",
-      labelColor: "text-brand-600",
-      iconClass: "text-brand-600",
-      subtitle: "Sales minus Expenses"
-    },
-  ];
+  const filteredSales = useMemo(() => {
+    return (sales || []).filter((s) => {
+      const d = String(s.sale_datetime || "").slice(0, 10);
+      return d >= rangeStart && d <= rangeEnd;
+    });
+  }, [sales, rangeStart, rangeEnd]);
+
+  const filteredExpenses = useMemo(() => {
+    return (expenses || []).filter((e) => {
+      const d = String(e.expense_date || "").slice(0, 10);
+      return d >= rangeStart && d <= rangeEnd;
+    });
+  }, [expenses, rangeStart, rangeEnd]);
+
+  const totalSales = filteredSales.reduce(
+    (sum, s) => sum + Number(s.total_amount || 0),
+    0
+  );
+
+  const totalExpenses = filteredExpenses.reduce(
+    (sum, e) => sum + Number(e.amount || 0),
+    0
+  );
+
+  const netProfit = totalSales - totalExpenses;
+
+  const transactions = useMemo(() => {
+    const salesRows = filteredSales.map((s) => ({
+      key: `sale-${s.sale_id}`,
+      type: "Sale",
+      details: `Ref: ${s.payment_method || "Cash"} - ${s.sale_id}`,
+      amount: Number(s.total_amount || 0),
+      isSale: true,
+    }));
+
+    const expenseRows = filteredExpenses.map((e) => ({
+      key: `exp-${e.expense_id}`,
+      type: "Expense",
+      details: e.description || "Expense",
+      amount: Number(e.amount || 0),
+      isSale: false,
+    }));
+
+    return [...salesRows, ...expenseRows];
+  }, [filteredSales, filteredExpenses]);
+
+  const handlePrint = () => window.print();
 
   return (
-    <div className="fade-in space-y-6 print:bg-white print:p-0">
-      
-      <div className="bg-white rounded-2xl shadow-sm border border-brand-100 p-6 flex flex-col sm:flex-row justify-between items-center gap-4 print:hidden">
-        <div>
-          <h3 className="text-xl font-bold text-brand-900">Business Reports</h3>
-          <p className="text-sm text-brand-500">Generate and view daily summaries</p>
-        </div>
-        
-        <div className="flex items-center gap-3 w-full sm:w-auto">
-          <div className="relative w-full sm:w-auto">
-            <input 
-              type="date" 
-              className={`input-field w-full sm:w-auto ${selectedDate ? "pr-9" : ""}`}
-              value={selectedDate}
-              onChange={(e) => setSelectedDate(e.target.value)}
-            />
-            {selectedDate && (
-              <button 
-                onClick={() => setSelectedDate("")} 
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-brand-600 hover:text-brand-900 p-1"
-                title="Clear Date Filter"
-              >
-                <X size={16} strokeWidth={3} />
-              </button>
-            )}
+    <div className="space-y-6">
+      {/* Header + Period Filter */}
+      <div className="card print:hidden">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-bold text-brand-900">Business Reports</h1>
+            <p className="text-sm text-brand-600 mt-0.5">
+              Generate and view {period === "daily" ? "daily" : period === "weekly" ? "weekly" : "monthly"} summaries
+            </p>
           </div>
-          <button onClick={handlePrint} className="btn-primary whitespace-nowrap flex items-center gap-2">
-            <Printer size={18} /> Export PDF
-          </button>
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="inline-flex bg-brand-50 border border-brand-200 rounded-full p-1">
+              {["daily", "weekly", "monthly"].map((p) => (
+                <button
+                  key={p}
+                  onClick={() => setPeriod(p)}
+                  className={`px-5 py-1.5 rounded-full text-sm font-semibold capitalize transition-all ${
+                    period === p
+                      ? "bg-brand-700 text-white shadow-sm"
+                      : "text-brand-700 hover:bg-brand-100"
+                  }`}
+                >
+                  {p}
+                </button>
+              ))}
+            </div>
+            <button onClick={handlePrint} className="btn-primary py-2 px-4">
+              <Printer size={16} /> Export PDF
+            </button>
+          </div>
         </div>
+        <p className="text-xs text-brand-500 mt-3">
+          {rangeStart} to {rangeEnd}
+        </p>
       </div>
 
-      <div className="hidden print:block mb-8 text-center border-b border-gray-300 pb-6">
-        <h1 className="text-3xl font-bold text-gray-800" style={{ fontFamily: "'Playfair Display', serif" }}>Kambingan Eatery</h1>
-        <p className="text-sm text-gray-500">Business Report for {selectedDate ? new Date(selectedDate).toLocaleDateString("en-PH", { month: 'long', day: 'numeric', year: 'numeric' }) : "All Dates"}</p>
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 print:grid-cols-3 print:gap-4">
-        {cards.map((card, idx) => (
-          <div 
-            key={idx} 
-            className={`rounded-2xl p-6 border shadow-sm ${card.containerClass} print:border-gray-300 print:shadow-none print:p-4`}
-          >
-            <div className="flex justify-between items-start mb-4 print:mb-2">
-              <div>
-                <p className={`text-xs font-bold uppercase tracking-wider ${card.labelColor} print:text-gray-500`}>
-                  {card.title}
-                </p>
-                <p className={`text-3xl font-extrabold tracking-tight tabular-nums mt-2 ${card.textColor} print:text-black print:text-2xl print:mt-1`}>
-                  ₱{card.value.toLocaleString(undefined, { minimumFractionDigits: 2 })}
-                </p>
-                <p className={`text-xs mt-2 font-medium ${idx === 1 ? 'text-brand-300' : 'text-brand-500'} print:text-gray-500 print:mt-1`}>
-                  {card.subtitle}
-                </p>
-              </div>
-              <div className={`${card.iconClass} print:hidden`}>
-                {card.icon}
-              </div>
+      {/* Summary Cards */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="card bg-brand-50/60">
+          <div className="flex items-start justify-between">
+            <div>
+              <p className="text-xs font-bold text-brand-700 uppercase tracking-wider">
+                Total Sales
+              </p>
+              <p className="text-2xl font-extrabold text-brand-900 mt-3 tabular-nums">
+                ₱{totalSales.toFixed(2)}
+              </p>
+              <p className="text-xs text-brand-600 mt-1">
+                {filteredSales.length} transaction{filteredSales.length === 1 ? "" : "s"} ({periodLabel})
+              </p>
+            </div>
+            <div className="w-9 h-9 rounded-lg bg-white text-brand-700 flex items-center justify-center shadow-sm shrink-0">
+              <Wallet size={18} />
             </div>
           </div>
-        ))}
+        </div>
+
+        <div className="card bg-brand-800 border-brand-800 text-white">
+          <div className="flex items-start justify-between">
+            <div>
+              <p className="text-xs font-bold text-brand-100 uppercase tracking-wider">
+                Total Expenses
+              </p>
+              <p className="text-2xl font-extrabold text-white mt-3 tabular-nums">
+                ₱{totalExpenses.toFixed(2)}
+              </p>
+              <p className="text-xs text-brand-200 mt-1">
+                {filteredExpenses.length} recorded expense{filteredExpenses.length === 1 ? "" : "s"} ({periodLabel})
+              </p>
+            </div>
+            <div className="w-9 h-9 rounded-lg bg-brand-700 text-white flex items-center justify-center shrink-0">
+              <TrendingDown size={18} />
+            </div>
+          </div>
+        </div>
+
+        <div className="card bg-brand-50/60">
+          <div className="flex items-start justify-between">
+            <div>
+              <p className="text-xs font-bold text-brand-700 uppercase tracking-wider">
+                Net Profit
+              </p>
+              <p className="text-2xl font-extrabold text-brand-900 mt-3 tabular-nums">
+                ₱{netProfit.toFixed(2)}
+              </p>
+              <p className="text-xs text-brand-600 mt-1">
+                Sales minus Expenses ({periodLabel})
+              </p>
+            </div>
+            <div className="w-9 h-9 rounded-lg bg-white text-brand-700 flex items-center justify-center shadow-sm shrink-0">
+              <TrendingUp size={18} />
+            </div>
+          </div>
+        </div>
       </div>
 
-      <div className="bg-white rounded-2xl shadow-sm border border-brand-100 p-6 print:shadow-none print:border-gray-300 print:p-4">
-        <h4 className="font-bold text-brand-900 mb-4 text-lg print:text-black">Transaction Breakdown</h4>
-        <div className="overflow-x-auto rounded-xl border border-brand-100 print:border-gray-300">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-brand-800 text-white uppercase text-xs font-bold tracking-wider print:bg-gray-200 print:text-black print:border-b print:border-gray-300">
+      {/* Transaction Breakdown */}
+      <div className="card !p-0 overflow-hidden">
+        <div className="px-6 py-4 border-b border-brand-100 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <FileText size={18} className="text-brand-700" />
+            <h3 className="text-base font-bold text-brand-900">
+              Transaction Breakdown ({periodLabel})
+            </h3>
+          </div>
+          <span className="text-xs font-semibold text-brand-600">
+            {transactions.length} record{transactions.length === 1 ? "" : "s"}
+          </span>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm whitespace-nowrap">
+            <thead className="bg-brand-800 text-white uppercase text-xs font-bold tracking-wider">
               <tr>
-                <th className="px-6 py-4 print:px-2 print:py-2">Type</th>
-                <th className="px-6 py-4 print:px-2 print:py-2">Details</th>
-                <th className="px-6 py-4 text-right print:px-2 print:py-2">Amount</th>
+                <th className="px-6 py-4">Type</th>
+                <th className="px-6 py-4">Details</th>
+                <th className="px-6 py-4 text-right">Amount</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-brand-50 bg-white print:divide-gray-200">
-              {filteredSales.map(s => (
-                <tr key={`sale-${s.sale_id}`}>
-                  <td className="px-6 py-4 print:px-2 print:py-2"><span className="text-brand-600 font-bold print:text-black">Sale</span></td>
-                  <td className="px-6 py-4 text-brand-600 print:px-2 print:py-2 print:text-gray-600">Ref: {s.payment_method} - {s.sale_id}</td>
-                  <td className="px-6 py-4 text-right font-bold text-brand-700 tabular-nums print:px-2 print:py-2 print:text-black">+ ₱{Number(s.total_amount || 0).toFixed(2)}</td>
+            <tbody className="divide-y divide-brand-50 bg-white">
+              {transactions.length === 0 ? (
+                <tr>
+                  <td colSpan={3} className="text-center py-12 text-brand-400">
+                    No transactions for this {period === "daily" ? "day" : period === "weekly" ? "week" : "month"}.
+                  </td>
                 </tr>
-              ))}
-              {filteredExpenses.map(e => (
-                <tr key={`exp-${e.expense_id}`}>
-                  <td className="px-6 py-4 print:px-2 print:py-2"><span className="text-brand-900 font-bold print:text-black">Expense</span></td>
-                  <td className="px-6 py-4 text-brand-600 print:px-2 print:py-2 print:text-gray-600">{e.description}</td>
-                  <td className="px-6 py-4 text-right font-bold text-brand-800 tabular-nums print:px-2 print:py-2 print:text-black">- ₱{Number(e.amount || 0).toFixed(2)}</td>
-                </tr>
-              ))}
-              {filteredSales.length === 0 && filteredExpenses.length === 0 && (
-                <tr><td colSpan="3" className="text-center py-8 text-brand-400 font-medium print:text-gray-500">No transactions for this date.</td></tr>
+              ) : (
+                transactions.map((t) => (
+                  <tr key={t.key} className="hover:bg-brand-50/50 transition-colors">
+                    <td className="px-6 py-4 font-semibold text-brand-900">
+                      {t.type}
+                    </td>
+                    <td className="px-6 py-4 font-medium text-brand-900">
+                      {t.details}
+                    </td>
+                    <td
+                      className={`px-6 py-4 text-right font-bold tabular-nums ${
+                        t.isSale ? "text-brand-700" : "text-red-600"
+                      }`}
+                    >
+                      {t.isSale ? "+" : "-"} ₱{t.amount.toFixed(2)}
+                    </td>
+                  </tr>
+                ))
               )}
             </tbody>
           </table>
         </div>
       </div>
-
-      <div className="hidden print:block mt-12 text-center text-xs text-gray-400">
-        <p>Generated by Kambingan POS System on {new Date().toLocaleString()}</p>
-      </div>
-
     </div>
   );
 }

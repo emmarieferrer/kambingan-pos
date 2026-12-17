@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useData } from "../context/DataContext";
 import { Plus, Trash2, CheckCircle2, XCircle, Eye, EyeOff } from "lucide-react";
 import ConfirmModal from "../components/confirmModal";
+import AlertModal from "../components/alertModal";
 
 export default function Users() {
   const { users, addUser, deleteUser } = useData();
@@ -13,12 +14,20 @@ export default function Users() {
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
   const [targetUser, setTargetUser] = useState(null);
 
+  const [alertConfig, setAlertConfig] = useState({ isOpen: false, title: "", message: "", type: "success" });
+
   const handleSubmit = async (e) => {
     e.preventDefault();
-    await addUser(formData);
+    const result = await addUser(formData);
     setIsModalOpen(false);
     setFormData({ full_name: "", username: "", role: "Cashier", password: "" });
     setShowPassword(false);
+
+    if (result?.success) {
+      setAlertConfig({ isOpen: true, title: "Saved Successfully", message: `User "${formData.username}" has been added.`, type: "success" });
+    } else {
+      setAlertConfig({ isOpen: true, title: "Error", message: result?.error || "Failed to add user.", type: "error" });
+    }
   };
 
   const confirmDeleteUser = (user) => {
@@ -26,11 +35,20 @@ export default function Users() {
     setIsConfirmOpen(true);
   };
 
-  const executeDelete = () => {
-    if (targetUser) {
-      deleteUser(targetUser.user_id);
-      setIsConfirmOpen(false);
-      setTargetUser(null);
+  // 👇 ASYNC executeDelete — await delete + show success/error 👇
+  const executeDelete = async () => {
+    if (!targetUser) return;
+    const name = targetUser.full_name;
+    const id = targetUser.user_id;
+
+    setIsConfirmOpen(false);
+    setTargetUser(null);
+
+    const result = await deleteUser(id);
+    if (result?.success) {
+      setAlertConfig({ isOpen: true, title: "Deleted Successfully", message: `"${name}" has been deleted.`, type: "success" });
+    } else {
+      setAlertConfig({ isOpen: true, title: "Delete Failed", message: result?.error || "Failed to delete user.", type: "error" });
     }
   };
 
@@ -152,6 +170,14 @@ export default function Users() {
         message={`Are you sure you want to delete "${targetUser?.full_name}"? This action cannot be undone.`}
         onConfirm={executeDelete}
         onCancel={() => setIsConfirmOpen(false)}
+      />
+
+      <AlertModal
+        isOpen={alertConfig.isOpen}
+        title={alertConfig.title}
+        message={alertConfig.message}
+        type={alertConfig.type}
+        onClose={() => setAlertConfig({ ...alertConfig, isOpen: false })}
       />
     </div>
   );

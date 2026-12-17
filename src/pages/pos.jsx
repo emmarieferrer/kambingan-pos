@@ -1,15 +1,17 @@
-import { useState } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useData } from "../context/DataContext";
 import { 
   Banknote, X, CheckCircle2, Image as ImageIcon, Printer, 
-  Settings, Plus, Trash2, Edit2, UploadCloud, Smartphone
+  Settings, Plus, Trash2, Edit2, UploadCloud, Smartphone, AlertCircle
 } from "lucide-react"; 
 import ConfirmModal from "../components/confirmModal";
 
 export default function POS() {
-  const { menuItems, addSale, addMenuItem, updateMenuItem, deleteMenuItem } = useData();
+  const { 
+    menuItems, inventory, addSale, 
+    addMenuItem, updateMenuItem, deleteMenuItem, getRecipe 
+  } = useData();
   
-  // 👇 CHECK KUNG OWNER ANG NAKA-LOGIN 👇
   const currentUser = JSON.parse(localStorage.getItem("currentUser"));
   const isOwner = currentUser?.role === "Owner";
 
@@ -25,11 +27,89 @@ export default function POS() {
     item_name: "", category: "Goat Dishes", unit_price: "", unit_cost: "", image_url: ""
   });
 
-  // Confirmation Modal State
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
   const [targetItem, setTargetItem] = useState(null);
 
+  const [recipesByMenu, setRecipesByMenu] = useState({});
+
+  useEffect(() => {
+    let cancelled = false;
+    const loadRecipes = async () => {
+      const map = {};
+      await Promise.all(
+        (menuItems || []).map(async (m) => {
+          try {
+            const r = await getRecipe(m.menu_item_id);
+            map[m.menu_item_id] = Array.isArray(r) ? r : [];
+          } catch {
+            map[m.menu_item_id] = [];
+          }
+        })
+      );
+      if (!cancelled) setRecipesByMenu(map);
+    };
+    if (menuItems && menuItems.length > 0) loadRecipes();
+    return () => { cancelled = true; };
+  }, [menuItems, getRecipe]);
+
+  const sortedMenuItems = useMemo(() => {
+    const categoryOrder = [
+      "Goat Dishes",
+      "Pork Dishes",
+      "Chicken Dishes",
+      "Noodles & Soups",
+      "Rice",
+      "Beverages",
+    ];
+
+    const getCatRank = (cat) => {
+      const idx = categoryOrder.indexOf(cat);
+      return idx === -1 ? 999 : idx;
+    };
+
+    return [...(menuItems || [])].sort((a, b) => {
+      const catA = (a.category || "Uncategorized").trim();
+      const catB = (b.category || "Uncategorized").trim();
+      const rankDiff = getCatRank(catA) - getCatRank(catB);
+      if (rankDiff !== 0) return rankDiff;
+      if (catA !== catB) return catA.localeCompare(catB);
+      return (a.item_name || "").localeCompare(b.item_name || "");
+    });
+  }, [menuItems]);
+
+  const isItemUnavailable = (item) => {
+    if (item.active === false || item.active === 0) return true;
+    if (item.out_of_stock) return true;
+    if (item.status && String(item.status).toLowerCase().includes("out")) return true;
+    if (item.quantity_on_hand !== undefined && Number(item.quantity_on_hand) <= 0) return true;
+
+    const recipe = recipesByMenu[item.menu_item_id];
+    if (recipe && recipe.length > 0) {
+      for (const r of recipe) {
+        const inv = (inventory || []).find(
+          (i) => Number(i.inventory_item_id) === Number(r.inventory_item_id)
+        );
+        if (!inv) return true;
+        const onHand = Number(inv.quantity_on_hand || 0);
+        const needed = Number(r.qty_used || 0);
+        if (onHand <= 0 || onHand < needed) return true;
+      }
+    }
+
+    const invMatch = (inventory || []).find(
+      (i) => (i.item_name || "").toLowerCase().trim() === (item.item_name || "").toLowerCase().trim()
+    );
+    if (invMatch) {
+      const onHand = Number(invMatch.quantity_on_hand || 0);
+      if (onHand <= 0) return true;
+    }
+
+    return false;
+  };
+
   const addToCart = (item) => {
+    if (isItemUnavailable(item)) return;
+
     const existing = cart.find((c) => c.menu_item_id === item.menu_item_id);
     if (existing) {
       setCart(cart.map((c) => c.menu_item_id === item.menu_item_id ? { ...c, qty: c.qty + 1 } : c));
@@ -97,14 +177,14 @@ export default function POS() {
   const handlePrint = () => window.print();
 
   const handleOpenAddItem = () => {
-    if (!isOwner) return; // 👈 PROTECTION PARA SA CASHIER
+    if (!isOwner) return;
     setEditingItem(null);
     setItemFormData({ item_name: "", category: "Goat Dishes", unit_price: "", unit_cost: "", image_url: "" });
     setIsItemModalOpen(true);
   };
 
   const handleOpenEditItem = (item) => {
-    if (!isOwner) return; // 👈 PROTECTION PARA SA CASHIER
+    if (!isOwner) return;
     setEditingItem(item.menu_item_id);
     setItemFormData({ ...item });
     setIsItemModalOpen(true);
@@ -112,10 +192,25 @@ export default function POS() {
 
   const handleSubmitItem = async (e) => {
     e.preventDefault();
-    if (!isOwner) return; // 👈 PROTECTION PARA SA CASHIER
+    if (!isOwner) return;
+
+    const name = (itemFormData.item_name || "").trim();
+
+    const duplicate = menuItems.some(
+      (m) =>
+        (m.item_name || "").trim().toLowerCase() === name.toLowerCase() &&
+        m.menu_item_id !== editingItem
+    );
+    if (duplicate) {
+      const el = document.getElementById("pos-item-name");
+      el?.setCustomValidity("This item already exists.");
+      el?.reportValidity();
+      return;
+    }
 
     const data = {
       ...itemFormData,
+      item_name: name,
       unit_price: parseFloat(itemFormData.unit_price),
       unit_cost: parseFloat(itemFormData.unit_cost) || 0,
     };
@@ -128,15 +223,14 @@ export default function POS() {
     setIsItemModalOpen(false);
   };
 
-  // --- DELETE CONFIRMATION LOGIC ---
   const confirmDeleteItem = (item) => {
-    if (!isOwner) return; // 👈 PROTECTION PARA SA CASHIER
+    if (!isOwner) return;
     setTargetItem(item);
     setIsConfirmOpen(true);
   };
 
   const executeDelete = async () => {
-    if (!isOwner) return; // 👈 PROTECTION PARA SA CASHIER
+    if (!isOwner) return;
     if (targetItem) {
       await deleteMenuItem(targetItem.menu_item_id);
       setIsConfirmOpen(false);
@@ -145,12 +239,37 @@ export default function POS() {
   };
 
   const handleImageUpload = (file) => {
-    if (!file || !isOwner) return; // 👈 PROTECTION PARA SA CASHIER
+    if (!file || !isOwner) return;
     const reader = new FileReader();
     reader.onloadend = () => {
       setItemFormData((prev) => ({ ...prev, image_url: reader.result }));
     };
     reader.readAsDataURL(file);
+  };
+
+  const validateNumberField = (el, msg) => {
+    if (el.value !== "" && Number(el.value) < 0) {
+      el.setCustomValidity(msg);
+      el.reportValidity();
+    } else {
+      el.setCustomValidity("");
+    }
+  };
+
+  const validateRequiredField = (el) => {
+    if (el.value.trim() === "") {
+      el.setCustomValidity("Please fill out this field.");
+    } else {
+      el.setCustomValidity("");
+    }
+  };
+
+  const handleInvalid = (msg) => (e) => {
+    if (e.target.validity.valueMissing) {
+      e.target.setCustomValidity("Please fill out this field.");
+    } else {
+      e.target.setCustomValidity(msg);
+    }
   };
 
   return (
@@ -160,7 +279,6 @@ export default function POS() {
         <div className="flex justify-between items-center mb-4 shrink-0">
           <h3 className="text-xl font-bold text-brand-900">Menu Items</h3>
           
-          {/* 👇 OWNER LANG ANG PWDENG MAKAKITA NG BUTTON NA ITO 👇 */}
           {isOwner && (
             <button onClick={() => setIsMenuModalOpen(true)} className="btn-secondary py-1.5 px-3 text-sm flex items-center gap-2">
               <Settings size={16} /> Manage Menu
@@ -170,31 +288,51 @@ export default function POS() {
         
         <div className="flex-1 overflow-y-auto pr-2 pb-4">
           <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-4">
-            {menuItems.map((item) => (
-              <button
-                key={item.menu_item_id}
-                onClick={() => addToCart(item)}
-                className="border border-brand-100 rounded-xl overflow-hidden text-left hover:border-brand-500 hover:shadow-md transition-all group flex flex-col bg-white h-full"
-              >
-                <div className="w-full h-28 md:h-48 bg-brand-50 relative overflow-hidden flex items-center justify-center shrink-0">
-                  {item.image_url ? (
-                    <img 
-                      src={item.image_url} 
-                      alt={item.item_name} 
-                      className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500" 
-                      onError={(e) => { e.target.style.display = 'none'; e.target.nextSibling.style.display = 'flex'; }} 
-                    />
-                  ) : null}
-                  <div className={`absolute inset-0 flex items-center justify-center text-brand-300 ${item.image_url ? 'hidden' : 'flex'}`}>
-                    <ImageIcon size={32} />
+            {sortedMenuItems.map((item) => {
+              const unavailable = isItemUnavailable(item);
+              return (
+                <button
+                  key={item.menu_item_id}
+                  onClick={() => addToCart(item)}
+                  disabled={unavailable}
+                  className={`border border-brand-100 rounded-xl overflow-hidden text-left transition-all group flex flex-col bg-white h-full relative
+                    ${unavailable 
+                      ? "opacity-90 cursor-not-allowed border-gray-200" 
+                      : "hover:border-brand-500 hover:shadow-md"}`}
+                >
+                  <div className="w-full h-28 md:h-48 bg-brand-50 relative overflow-hidden flex items-center justify-center shrink-0">
+                    {item.image_url ? (
+                      <img 
+                        src={item.image_url} 
+                        alt={item.item_name} 
+                        className={`w-full h-full object-cover transition-transform duration-500 
+                          ${unavailable ? "blur-[2px] scale-105" : "group-hover:scale-110"}`}
+                        onError={(e) => { e.target.style.display = 'none'; e.target.nextSibling.style.display = 'flex'; }} 
+                      />
+                    ) : null}
+                    <div className={`absolute inset-0 flex items-center justify-center text-brand-300 ${item.image_url ? 'hidden' : 'flex'}`}>
+                      <ImageIcon size={32} />
+                    </div>
+
+                    {unavailable && (
+                      <div className="absolute inset-0 bg-brand-950/30 flex items-center justify-center">
+                        <span className="inline-flex items-center gap-1.5 bg-red-600 text-white text-[11px] font-bold uppercase tracking-wide px-3 py-1.5 rounded-full shadow-md">
+                          <AlertCircle size={13} /> Not Available
+                        </span>
+                      </div>
+                    )}
                   </div>
-                </div>
-                <div className="p-3 flex flex-col justify-between flex-1">
-                  <span className="font-bold text-sm text-brand-900 group-hover:text-brand-700 leading-tight mb-2">{item.item_name}</span>
-                  <span className="text-lg font-extrabold text-brand-600 tabular-nums">₱{Number(item.unit_price).toFixed(2)}</span>
-                </div>
-              </button>
-            ))}
+                  <div className="p-3 flex flex-col justify-between flex-1">
+                    <span className={`font-bold text-sm leading-tight mb-2 ${unavailable ? "text-gray-500" : "text-brand-900 group-hover:text-brand-700"}`}>
+                      {item.item_name}
+                    </span>
+                    <span className={`text-lg font-extrabold tabular-nums ${unavailable ? "text-gray-400 line-through" : "text-brand-600"}`}>
+                      ₱{Number(item.unit_price || 0).toFixed(2)}
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
           </div>
         </div>
       </div>
@@ -353,7 +491,7 @@ export default function POS() {
                   {menuItems.map((item) => (
                     <tr key={item.menu_item_id} className="hover:bg-brand-50/50 transition-colors group">
                       <td className="px-4 py-3 font-bold text-brand-900">{item.item_name}</td>
-                      <td className="px-4 py-3 text-brand-600 tabular-nums">₱{Number(item.unit_price).toFixed(2)}</td>
+                      <td className="px-4 py-3 text-brand-600 tabular-nums">₱{Number(item.unit_price || 0).toFixed(2)}</td>
                       <td className="px-4 py-3 text-brand-500">{item.category}</td>
                       <td className="px-4 py-3 text-right space-x-2">
                         <button onClick={() => handleOpenEditItem(item)} className="text-brand-500 hover:text-brand-800 p-1.5 bg-brand-50 hover:bg-brand-100 rounded-md transition-colors inline-flex items-center justify-center" title="Edit Item"><Edit2 size={16} /></button>
@@ -379,16 +517,63 @@ export default function POS() {
             <form onSubmit={handleSubmitItem} className="space-y-4">
               <div>
                 <label className="block text-sm font-semibold text-brand-800 mb-1">Item Name</label>
-                <input required type="text" className="input-field" value={itemFormData.item_name} onChange={(e) => setItemFormData({...itemFormData, item_name: e.target.value})} placeholder="e.g. Goat Kilawin" />
+                <input
+                  id="pos-item-name"
+                  required
+                  type="text"
+                  className="input-field"
+                  value={itemFormData.item_name}
+                  onChange={(e) => {
+                    setItemFormData({...itemFormData, item_name: e.target.value});
+                    validateRequiredField(e.target);
+                    const name = e.target.value.trim().toLowerCase();
+                    const dup = menuItems.some(
+                      (m) =>
+                        (m.item_name || "").trim().toLowerCase() === name &&
+                        m.menu_item_id !== editingItem
+                    );
+                    if (dup && name) {
+                      e.target.setCustomValidity("This item already exists.");
+                      e.target.reportValidity();
+                    }
+                  }}
+                  onInvalid={handleInvalid("This item already exists.")}
+                  placeholder="e.g. Goat Kilawin"
+                />
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-sm font-semibold text-brand-800 mb-1">Price (₱)</label>
-                  <input required type="number" step="0.01" className="input-field" value={itemFormData.unit_price} onChange={(e) => setItemFormData({...itemFormData, unit_price: e.target.value})} placeholder="0.00" />
+                  <input
+                    required
+                    type="number"
+                    step="0.01"
+                    className="input-field"
+                    value={itemFormData.unit_price}
+                    onChange={(e) => {
+                      setItemFormData({...itemFormData, unit_price: e.target.value});
+                      if (e.target.value === "") e.target.setCustomValidity("");
+                      else validateNumberField(e.target, "Price cannot be negative.");
+                    }}
+                    onInvalid={handleInvalid("Price cannot be negative.")}
+                    placeholder="0.00"
+                  />
                 </div>
                 <div>
                   <label className="block text-sm font-semibold text-brand-800 mb-1">Cost (₱)</label>
-                  <input type="number" step="0.01" className="input-field" value={itemFormData.unit_cost} onChange={(e) => setItemFormData({...itemFormData, unit_cost: e.target.value})} placeholder="0.00" />
+                  <input
+                    type="number"
+                    step="0.01"
+                    className="input-field"
+                    value={itemFormData.unit_cost}
+                    onChange={(e) => {
+                      setItemFormData({...itemFormData, unit_cost: e.target.value});
+                      if (e.target.value === "") e.target.setCustomValidity("");
+                      else validateNumberField(e.target, "Cost cannot be negative.");
+                    }}
+                    onInvalid={handleInvalid("Cost cannot be negative.")}
+                    placeholder="0.00"
+                  />
                 </div>
               </div>
               <div>
@@ -396,6 +581,7 @@ export default function POS() {
                 <select className="input-field" value={itemFormData.category} onChange={(e) => setItemFormData({...itemFormData, category: e.target.value})}>
                   <option value="Goat Dishes">Goat Dishes</option>
                   <option value="Pork Dishes">Pork Dishes</option>
+                  <option value="Chicken Dishes">Chicken Dishes</option>
                   <option value="Rice">Rice</option>
                   <option value="Beverages">Beverages</option>
                   <option value="Noodles & Soups">Noodles & Soups</option>

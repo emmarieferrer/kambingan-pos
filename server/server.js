@@ -42,47 +42,47 @@ const upload = multer({ dest: TEMP_UPLOAD_DIR });
 
 // ===== AUTOMATED DAILY BACKUP (node-cron) =====
 cron.schedule('0 3 * * *', async () => {
-    console.log('⏰ Running automated daily backup at 3:00 AM...');
-    
-    try {
-        const today = new Date().toISOString().slice(0, 10); 
-        const [existing] = await db.query(
-            "SELECT * FROM backup_logs WHERE DATE(created_at) = ?", 
-            [today]
-        );
+  console.log('⏰ Running automated daily backup at 3:00 AM...');
 
-        if (existing.length > 0) {
-            console.log('⚠️ Backup for today already exists. Skipping auto-backup.');
-            return;
-        }
+  try {
+    const today = new Date().toISOString().slice(0, 10);
+    const [existing] = await db.query(
+      "SELECT * FROM backup_logs WHERE DATE(created_at) = ?",
+      [today]
+    );
 
-        const stamp = new Date().toISOString().replace(/[:T]/g, '-').slice(0, 19);
-        const backup_filename = `auto_backup_${stamp}.sql`;
-        const filePath = path.join(BACKUP_DIR, backup_filename);
-        const args = [
-            '-h', process.env.DB_HOST || 'localhost', 
-            '-u', process.env.DB_USER || 'root', 
-            '--result-file=' + filePath, 
-            process.env.DB_NAME || 'kambingan_db'
-        ];
-
-        execFile(process.env.MYSQLDUMP_PATH || 'mysqldump', args, { env: { ...process.env, MYSQL_PWD: process.env.DB_PASSWORD } }, async (err) => {
-            if (err) {
-                console.error('❌ Auto Backup Failed:', err.message);
-                return;
-            }
-            const size = fs.statSync(filePath).size;
-            const file_size = size > 1024 * 1024 ? (size / 1024 / 1024).toFixed(1) + ' MB' : Math.max(1, Math.round(size / 1024)) + ' KB';
-            
-            await db.query(
-                'INSERT INTO backup_logs (user_id, backup_filename, backup_type, file_size, status) VALUES (?, ?, ?, ?, ?)',
-                [1, backup_filename, 'Auto', file_size, 'Success']
-            );
-            console.log('✅ Auto Backup Successful:', backup_filename);
-        });
-    } catch (err) {
-        console.error('❌ Error in Auto Backup Logic:', err.message);
+    if (existing.length > 0) {
+      console.log('⚠️ Backup for today already exists. Skipping auto-backup.');
+      return;
     }
+
+    const stamp = new Date().toISOString().replace(/[:T]/g, '-').slice(0, 19);
+    const backup_filename = `auto_backup_${stamp}.sql`;
+    const filePath = path.join(BACKUP_DIR, backup_filename);
+    const args = [
+      '-h', process.env.DB_HOST || 'localhost',
+      '-u', process.env.DB_USER || 'root',
+      '--result-file=' + filePath,
+      process.env.DB_NAME || 'kambingan_db'
+    ];
+
+    execFile(process.env.MYSQLDUMP_PATH || 'mysqldump', args, { env: { ...process.env, MYSQL_PWD: process.env.DB_PASSWORD } }, async (err) => {
+      if (err) {
+        console.error('❌ Auto Backup Failed:', err.message);
+        return;
+      }
+      const size = fs.statSync(filePath).size;
+      const file_size = size > 1024 * 1024 ? (size / 1024 / 1024).toFixed(1) + ' MB' : Math.max(1, Math.round(size / 1024)) + ' KB';
+
+      await db.query(
+        'INSERT INTO backup_logs (user_id, backup_filename, backup_type, file_size, status) VALUES (?, ?, ?, ?, ?)',
+        [1, backup_filename, 'Auto', file_size, 'Success']
+      );
+      console.log('✅ Auto Backup Successful:', backup_filename);
+    });
+  } catch (err) {
+    console.error('❌ Error in Auto Backup Logic:', err.message);
+  }
 });
 
 // ===== AUTH / LOGIN =====
@@ -110,7 +110,7 @@ app.get('/api/users', async (req, res) => {
 app.post('/api/users', async (req, res) => {
   try {
     const { full_name, username, role, password } = req.body;
-    const rawPassword = password || 'password123'; 
+    const rawPassword = password || 'password123';
     const saltRounds = 10;
     const hashedPassword = await bcrypt.hash(rawPassword, saltRounds);
     const [r] = await db.query(
@@ -181,7 +181,7 @@ app.get('/api/audit-logs', async (req, res) => {
 app.post('/api/audit-logs', async (req, res) => {
   try {
     const { user_id, action } = req.body;
-    const finalUserId = user_id || 1; 
+    const finalUserId = user_id || 1;
     const [r] = await db.query(
       'INSERT INTO audit_logs (user_id, action, entity_name, record_id) VALUES (?, ?, ?, ?)',
       [finalUserId, action, 'System', 0]
@@ -250,10 +250,8 @@ app.post('/api/sales', async (req, res) => {
     await conn.query('INSERT INTO payments (sale_id, method, amount, reference_no) VALUES (?, ?, ?, ?)', [sale_id, payment_method, total_amount, reference_no]);
 
     for (const it of items) {
-      // Ang trigger na Auto_Deduct_Inventory ang nagbabawas ng stock pagka-insert dito
       await conn.query('INSERT INTO sale_items (sale_id, menu_item_id, quantity, unit_price) VALUES (?, ?, ?, ?)', [sale_id, it.menu_item_id, it.quantity, it.unit_price]);
 
-      // Ang API ang nagla-log ng Stock Out sa inventory_transactions
       const [recipeItems] = await conn.query(
         `SELECT inventory_item_id, qty_used FROM menu_item_inventory WHERE menu_item_id = ?`,
         [it.menu_item_id]
@@ -296,9 +294,9 @@ app.post('/api/expenses', async (req, res) => {
   try {
     await conn.beginTransaction();
     const { user_id, expense_date, description, amount, inventory_item_id, quantity_added } = req.body;
-    
+
     const [r] = await conn.query('INSERT INTO expenses (user_id, expense_date, description, amount) VALUES (?, ?, ?, ?)', [user_id, expense_date, description, amount]);
-    
+
     if (inventory_item_id && quantity_added) {
       await conn.query(
         'UPDATE inventory_items SET quantity_on_hand = quantity_on_hand + ? WHERE inventory_item_id = ?',
@@ -351,8 +349,38 @@ app.put('/api/inventory/:id', async (req, res) => {
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
+// 👇 FIXED: cleanup references bago mag-delete ng inventory item 👇
 app.delete('/api/inventory/:id', async (req, res) => {
-  try { const [r] = await db.query('DELETE FROM inventory_items WHERE inventory_item_id = ?', [req.params.id]); res.json({ message: 'Inventory item deleted!', affectedRows: r.affectedRows }); } catch (err) { res.status(500).json({ error: err.message }); }
+  const conn = await db.getConnection();
+  try {
+    const id = req.params.id;
+    await conn.beginTransaction();
+
+    // 1. Remove recipe links (menu_item_inventory) referencing this inventory item
+    await conn.query('DELETE FROM menu_item_inventory WHERE inventory_item_id = ?', [id]);
+
+    // 2. Remove inventory transactions referencing this item
+    await conn.query('DELETE FROM inventory_transactions WHERE inventory_item_id = ?', [id]);
+
+    // 3. Null out expenses reference if column exists
+    try {
+      await conn.query('UPDATE expenses SET inventory_item_id = NULL WHERE inventory_item_id = ?', [id]);
+    } catch (e) {
+      // column might not exist — ignore
+    }
+
+    // 4. Delete the inventory item itself
+    const [r] = await conn.query('DELETE FROM inventory_items WHERE inventory_item_id = ?', [id]);
+
+    await conn.commit();
+    res.json({ message: 'Inventory item deleted!', affectedRows: r.affectedRows });
+  } catch (err) {
+    await conn.rollback();
+    console.error('Delete inventory failed:', err.message);
+    res.status(500).json({ error: err.message });
+  } finally {
+    conn.release();
+  }
 });
 
 // ===== RECIPES =====
@@ -376,12 +404,21 @@ app.post('/api/recipes', async (req, res) => {
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
+// 👇 FIXED: ibalik affectedRows at proper validation 👇
 app.delete('/api/recipes/:id', async (req, res) => {
   try {
     const [menuId, invId] = req.params.id.split('-');
-    await db.query('DELETE FROM menu_item_inventory WHERE menu_item_id = ? AND inventory_item_id = ?', [menuId, invId]);
-    res.json({ message: 'Recipe deleted!' });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+    if (!menuId || !invId) {
+      return res.status(400).json({ error: 'Invalid recipe id format' });
+    }
+    const [r] = await db.query(
+      'DELETE FROM menu_item_inventory WHERE menu_item_id = ? AND inventory_item_id = ?',
+      [Number(menuId), Number(invId)]
+    );
+    res.json({ message: 'Recipe deleted!', affectedRows: r.affectedRows });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
 // ===== DAILY CLOSINGS =====
@@ -407,7 +444,7 @@ app.post('/api/backups', async (req, res) => {
   const backup_filename = `backup_${stamp}.sql`;
   const filePath = path.join(BACKUP_DIR, backup_filename);
   const args = ['-h', process.env.DB_HOST || 'localhost', '-u', process.env.DB_USER || 'root', '--result-file=' + filePath, process.env.DB_NAME || 'kambingan_db'];
-  
+
   execFile(process.env.MYSQLDUMP_PATH || 'mysqldump', args, { env: { ...process.env, MYSQL_PWD: process.env.DB_PASSWORD } }, async (err) => {
     if (err) return res.status(500).json({ error: 'mysqldump failed. Set MYSQLDUMP_PATH in .env. ' + err.message });
     try {
@@ -437,7 +474,7 @@ app.get('/api/backups/download/:id', async (req, res) => {
 app.post('/api/backups/import', upload.single('backupFile'), async (req, res) => {
   if (!req.file) return res.status(400).json({ error: "No file uploaded" });
   const tempPath = req.file.path;
-  
+
   if (!req.file.originalname.endsWith('.sql')) {
     fs.unlinkSync(tempPath);
     return res.status(400).json({ error: "Invalid file type. Please upload a .sql file." });
@@ -446,24 +483,22 @@ app.post('/api/backups/import', upload.single('backupFile'), async (req, res) =>
   try {
     let sqlContent = fs.readFileSync(tempPath, 'utf8');
 
-    // 👇 ANG FIX: Gawing IF NOT EXISTS ang CREATE TABLE, at INSERT IGNORE ang INSERT
     sqlContent = sqlContent.replace(/CREATE TABLE /gi, 'CREATE TABLE IF NOT EXISTS ');
     sqlContent = sqlContent.replace(/INSERT INTO /gi, 'INSERT IGNORE INTO ');
-    
-    // Alisin ang DROP TABLE at DELETE para hindi mabura ang current data
+
     sqlContent = sqlContent.replace(/DELETE FROM .*?;/gi, '');
     sqlContent = sqlContent.replace(/DROP TABLE IF EXISTS .*?;/gi, '');
 
     fs.writeFileSync(tempPath, sqlContent);
 
     const args = ['-h', process.env.DB_HOST || 'localhost', '-u', process.env.DB_USER || 'root', process.env.DB_NAME || 'kambingan_db'];
-    
+
     execFile(process.env.MYSQL_PATH || 'mysql', args, { env: { ...process.env, MYSQL_PWD: process.env.DB_PASSWORD } }, (err) => {
       fs.unlinkSync(tempPath);
       if (err) return res.status(500).json({ error: 'Import failed: ' + err.message });
       res.json({ message: 'Database imported successfully! (Merged safely, no data was deleted)' });
     }).stdin.end(fs.readFileSync(tempPath));
-    
+
   } catch (err) {
     if (fs.existsSync(tempPath)) fs.unlinkSync(tempPath);
     res.status(500).json({ error: err.message });

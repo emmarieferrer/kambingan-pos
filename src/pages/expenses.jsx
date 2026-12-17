@@ -1,13 +1,12 @@
 import { useState } from "react";
 import { useData } from "../context/DataContext";
-import { Plus, Trash2, Lock, Calculator, X } from "lucide-react";
+import { Plus, Trash2, X } from "lucide-react";
 import ConfirmModal from "../components/confirmModal";
 import AlertModal from "../components/alertModal";
 
 export default function Expenses() {
-  const { expenses, addExpense, deleteExpense, stats, saveDailyClosing } = useData();
+  const { expenses, addExpense, deleteExpense, stats } = useData();
 
-  // 👇 HELPER: Local Date (Hindi UTC)
   const getLocalDate = () => {
     const d = new Date();
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -16,15 +15,11 @@ export default function Expenses() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [formData, setFormData] = useState({ description: "", amount: "", expense_date: getLocalDate() });
 
-  const [isClosingModalOpen, setIsClosingModalOpen] = useState(false);
-  const [actualCash, setActualCash] = useState("");
-
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
   const [targetExpense, setTargetExpense] = useState(null);
 
   const [alertConfig, setAlertConfig] = useState({ isOpen: false, title: "", message: "", type: "success" });
 
-  // 👇 Default na naka-set sa local current date
   const [filterDate, setFilterDate] = useState(getLocalDate());
 
   const filteredExpenses = expenses.filter((exp) => {
@@ -41,33 +36,7 @@ export default function Expenses() {
     });
     setIsModalOpen(false);
     setFormData({ description: "", amount: "", expense_date: getLocalDate() });
-  };
-
-  // 👇 Expected Cash = Sales - Expenses
-  const expectedCash = stats.todaySales - stats.todayExpenses;
-
-  const handleCloseDay = async () => {
-    const actual = parseFloat(actualCash) || 0;
-    const variance = actual - expectedCash; 
-
-    const result = await saveDailyClosing(actual, expectedCash, variance);
-    if (result.success) {
-      setAlertConfig({ 
-        isOpen: true, 
-        title: "Day Closed!", 
-        message: `Expected Cash: ₱${expectedCash.toFixed(2)}\nActual Cash: ₱${actual.toFixed(2)}\nVariance: ₱${variance.toFixed(2)}`, 
-        type: "success" 
-      });
-      setIsClosingModalOpen(false);
-      setActualCash("");
-    } else {
-      setAlertConfig({ 
-        isOpen: true, 
-        title: "Error", 
-        message: result.error, 
-        type: "error" 
-      });
-    }
+    setAlertConfig({ isOpen: true, title: "Saved Successfully", message: "Expense has been recorded.", type: "success" });
   };
 
   const confirmDeleteExpense = (exp) => {
@@ -79,7 +48,25 @@ export default function Expenses() {
     if (targetExpense) {
       deleteExpense(targetExpense.expense_id);
       setIsConfirmOpen(false);
+      setAlertConfig({ isOpen: true, title: "Deleted Successfully", message: `"${targetExpense.description}" has been deleted.`, type: "success" });
       setTargetExpense(null);
+    }
+  };
+
+  const validateNumberField = (el, msg) => {
+    if (el.value !== "" && Number(el.value) < 0) {
+      el.setCustomValidity(msg);
+      el.reportValidity();
+    } else {
+      el.setCustomValidity("");
+    }
+  };
+
+  const handleInvalid = (msg) => (e) => {
+    if (e.target.validity.valueMissing) {
+      e.target.setCustomValidity("Please fill out this field.");
+    } else {
+      e.target.setCustomValidity(msg);
     }
   };
 
@@ -178,10 +165,6 @@ export default function Expenses() {
             </span>
           </div>
         </div>
-        
-        <button onClick={() => setIsClosingModalOpen(true)} className="mt-6 w-full bg-brand-900 hover:bg-brand-950 text-white font-bold py-3 rounded-xl flex items-center justify-center gap-2 shadow-md transition-all">
-          <Lock size={18} /> Close Day
-        </button>
       </div>
 
       {/* EXPENSE MODAL */}
@@ -196,7 +179,20 @@ export default function Expenses() {
               </div>
               <div>
                 <label className="block text-sm font-semibold text-brand-800 mb-1">Amount (₱)</label>
-                <input required type="number" step="0.01" className="input-field" value={formData.amount} onChange={(e) => setFormData({...formData, amount: e.target.value})} placeholder="0.00" />
+                <input
+                  required
+                  type="number"
+                  step="0.01"
+                  className="input-field"
+                  value={formData.amount}
+                  onChange={(e) => {
+                    setFormData({...formData, amount: e.target.value});
+                    if (e.target.value === "") e.target.setCustomValidity("");
+                    else validateNumberField(e.target, "Amount cannot be negative.");
+                  }}
+                  onInvalid={handleInvalid("Amount cannot be negative.")}
+                  placeholder="0.00"
+                />
               </div>
               <div>
                 <label className="block text-sm font-semibold text-brand-800 mb-1">Date</label>
@@ -207,45 +203,6 @@ export default function Expenses() {
                 <button type="submit" className="w-1/2 btn-primary">Save</button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
-
-      {/* CLOSE DAY MODAL */}
-      {isClosingModalOpen && (
-        <div className="fixed inset-0 bg-brand-950/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6 fade-in">
-            <div className="flex items-center gap-3 mb-4">
-              <div className="w-10 h-10 bg-brand-100 rounded-xl flex items-center justify-center text-brand-700"><Calculator size={20} /></div>
-              <div>
-                <h3 className="text-xl font-bold text-brand-900">Close Day</h3>
-                <p className="text-xs text-brand-500">Reconcile your cash drawer</p>
-              </div>
-            </div>
-            <div className="bg-brand-50 rounded-xl p-4 mb-4 space-y-2">
-              <div className="flex justify-between text-sm">
-                <span className="text-brand-600 font-medium">Expected Cash:</span>
-                <span className="font-bold text-brand-900 tabular-nums">₱{Number(expectedCash || 0).toFixed(2)}</span>
-              </div>
-              <p className="text-[10px] text-brand-500 italic">Total Sales (₱{Number(stats.todaySales || 0).toFixed(2)}) - Expenses (₱{Number(stats.todayExpenses || 0).toFixed(2)})</p>
-            </div>
-            <div className="mb-4">
-              <label className="block text-sm font-bold text-brand-800 mb-2">Actual Cash in Drawer (₱)</label>
-              <input required type="number" step="0.01" className="input-field text-lg font-bold" value={actualCash} onChange={(e) => setActualCash(e.target.value)} placeholder="0.00" autoFocus />
-            </div>
-            {actualCash && (
-              <div className={`p-3 rounded-xl mb-4 border ${parseFloat(actualCash) >= expectedCash ? 'bg-green-50 border-green-200 text-green-700' : 'bg-red-50 border-red-200 text-red-700'}`}>
-                <div className="flex justify-between text-sm font-bold">
-                  <span>Variance:</span>
-                  <span>₱{(parseFloat(actualCash) - expectedCash).toFixed(2)}</span>
-                </div>
-                <p className="text-[10px] mt-1 font-medium">{parseFloat(actualCash) >= expectedCash ? "Sobra (Overage)" : "Kulang (Shortage)"}</p>
-              </div>
-            )}
-            <div className="flex gap-3 pt-2">
-              <button type="button" onClick={() => setIsClosingModalOpen(false)} className="w-1/2 btn-secondary">Cancel</button>
-              <button onClick={handleCloseDay} className="w-1/2 btn-primary">Save & Close</button>
-            </div>
           </div>
         </div>
       )}

@@ -1,7 +1,8 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useData } from "../context/DataContext";
-import { Plus, Edit2, Trash2, BookOpen, X } from "lucide-react";
+import { Plus, Edit2, Trash2, BookOpen, X, Check } from "lucide-react";
 import ConfirmModal from "../components/confirmModal";
+import AlertModal from "../components/alertModal";
 
 export default function Inventory() {
   const { 
@@ -25,11 +26,31 @@ export default function Inventory() {
   const [newIngredientId, setNewIngredientId] = useState("");
   const [newQtyUsed, setNewQtyUsed] = useState("");
 
-  // Recipe Confirm Delete
+  const [editingRecipe, setEditingRecipe] = useState(null);
+  const [editQtyUsed, setEditQtyUsed] = useState("");
+
   const [isConfirmRecipeOpen, setIsConfirmRecipeOpen] = useState(false);
   const [targetRecipe, setTargetRecipe] = useState(null);
 
-  const foodMenuItems = menuItems.filter(item => item.category !== "Beverages");
+  const [alertConfig, setAlertConfig] = useState({ isOpen: false, title: "", message: "", type: "success" });
+
+  const foodMenuItems = useMemo(() => {
+    return (menuItems || [])
+      .filter((item) => item.category !== "Beverages")
+      .sort((a, b) => (a.item_name || "").localeCompare(b.item_name || ""));
+  }, [menuItems]);
+
+  const sortedInventory = useMemo(() => {
+    return [...(inventory || [])].sort((a, b) =>
+      (a.item_name || "").localeCompare(b.item_name || "")
+    );
+  }, [inventory]);
+
+  const sortedRecipes = useMemo(() => {
+    return [...(recipes || [])].sort((a, b) =>
+      (a.item_name || "").localeCompare(b.item_name || "")
+    );
+  }, [recipes]);
 
   useEffect(() => {
     if (selectedMenu) {
@@ -37,31 +58,122 @@ export default function Inventory() {
     } else {
       setRecipes([]);
     }
+    setEditingRecipe(null);
+    setEditQtyUsed("");
   }, [selectedMenu, getRecipe]);
 
+  const showAlert = (title, message, type = "success") => {
+    setAlertConfig({ isOpen: true, title, message, type });
+  };
+
+  const clearAllValidity = () => {
+    ["inv-item-name", "inv-quantity", "inv-unit", "inv-reorder", "inv-unit-cost", "recipe-ingredient", "recipe-qty"].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.setCustomValidity("");
+    });
+  };
+
   const handleOpenCreate = () => {
+    clearAllValidity();
     setEditingId(null);
     setFormData({ item_name: "", quantity_on_hand: "", reorder_level: "", unit_of_measure: "kg", unit_cost: "" });
     setIsModalOpen(true);
   };
 
   const handleOpenEdit = (item) => {
+    clearAllValidity();
     setEditingId(item.inventory_item_id);
     setFormData({ ...item });
     setIsModalOpen(true);
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
+
+    clearAllValidity();
+
+    const name = (formData.item_name || "").trim();
+    const qty = Number(formData.quantity_on_hand);
+    const reorder = Number(formData.reorder_level);
+    const cost = Number(formData.unit_cost);
+
+    if (!name) {
+      const el = document.getElementById("inv-item-name");
+      el?.setCustomValidity("Please fill out this field.");
+      el?.reportValidity();
+      return;
+    }
+
+    const duplicate = inventory.some(
+      (inv) =>
+        (inv.item_name || "").trim().toLowerCase() === name.toLowerCase() &&
+        inv.inventory_item_id !== editingId
+    );
+    if (duplicate) {
+      const el = document.getElementById("inv-item-name");
+      el?.setCustomValidity("This item already exists.");
+      el?.reportValidity();
+      return;
+    }
+
+    if (formData.quantity_on_hand === "" || isNaN(qty)) {
+      const el = document.getElementById("inv-quantity");
+      el?.setCustomValidity("Please fill out this field.");
+      el?.reportValidity();
+      return;
+    }
+    if (qty < 0) {
+      const el = document.getElementById("inv-quantity");
+      el?.setCustomValidity("Quantity cannot be negative.");
+      el?.reportValidity();
+      return;
+    }
+    if (!formData.unit_of_measure || formData.unit_of_measure.trim() === "") {
+      const el = document.getElementById("inv-unit");
+      el?.setCustomValidity("Please fill out this field.");
+      el?.reportValidity();
+      return;
+    }
+    if (formData.reorder_level === "" || isNaN(reorder)) {
+      const el = document.getElementById("inv-reorder");
+      el?.setCustomValidity("Please fill out this field.");
+      el?.reportValidity();
+      return;
+    }
+    if (reorder < 0) {
+      const el = document.getElementById("inv-reorder");
+      el?.setCustomValidity("Reorder Level cannot be negative.");
+      el?.reportValidity();
+      return;
+    }
+    if (formData.unit_cost === "" || isNaN(cost)) {
+      const el = document.getElementById("inv-unit-cost");
+      el?.setCustomValidity("Please fill out this field.");
+      el?.reportValidity();
+      return;
+    }
+    if (cost < 0) {
+      const el = document.getElementById("inv-unit-cost");
+      el?.setCustomValidity("Unit Cost cannot be negative.");
+      el?.reportValidity();
+      return;
+    }
+
     const data = {
       ...formData,
-      quantity_on_hand: parseFloat(formData.quantity_on_hand),
-      reorder_level: parseFloat(formData.reorder_level),
-      unit_cost: parseFloat(formData.unit_cost),
+      item_name: name,
+      quantity_on_hand: qty,
+      reorder_level: reorder,
+      unit_cost: cost,
     };
 
-    if (editingId) updateInventoryItem(editingId, data);
-    else addInventoryItem(data);
+    if (editingId) {
+      await updateInventoryItem(editingId, data);
+      showAlert("Updated Successfully", `"${name}" has been updated.`, "success");
+    } else {
+      await addInventoryItem(data);
+      showAlert("Saved Successfully", `"${name}" has been added to inventory.`, "success");
+    }
     
     setIsModalOpen(false);
   };
@@ -72,29 +184,92 @@ export default function Inventory() {
     setIsDeleteModalOpen(true);
   };
 
-  const executeDelete = () => {
-    if (deleteTargetId) {
-      deleteInventoryItem(deleteTargetId);
-      setIsDeleteModalOpen(false);
-      setDeleteTargetId(null);
-      setDeleteTargetName("");
+  // 👇 ASYNC executeDelete — await ang delete bago mag-show ng success 👇
+  const executeDelete = async () => {
+    if (!deleteTargetId) return;
+
+    const name = deleteTargetName;
+    const id = deleteTargetId;
+
+    setIsDeleteModalOpen(false);
+    setDeleteTargetId(null);
+    setDeleteTargetName("");
+
+    const result = await deleteInventoryItem(id);
+    if (result?.success) {
+      showAlert("Deleted Successfully", `"${name}" has been deleted.`, "success");
+    } else {
+      showAlert("Delete Failed", result?.error || "Failed to delete item.", "error");
     }
   };
 
   const handleAddIngredient = async (e) => {
     e.preventDefault();
     if (!selectedMenu || !newIngredientId || !newQtyUsed) return;
+
+    const duplicate = recipes.some(
+      (r) => Number(r.inventory_item_id) === Number(newIngredientId)
+    );
+    if (duplicate) {
+      const el = document.getElementById("recipe-ingredient");
+      el?.setCustomValidity("This ingredient is already in the recipe.");
+      el?.reportValidity();
+      return;
+    }
     
-    const success = await addRecipeItem(selectedMenu, newIngredientId, parseFloat(newQtyUsed));
+    const qty = parseFloat(newQtyUsed);
+    if (isNaN(qty) || qty <= 0) {
+      const el = document.getElementById("recipe-qty");
+      el?.setCustomValidity("Qty Used cannot be negative or zero.");
+      el?.reportValidity();
+      return;
+    }
+
+    const success = await addRecipeItem(selectedMenu, newIngredientId, qty);
     if (success) {
       const updated = await getRecipe(selectedMenu);
       setRecipes(updated || []);
       setNewIngredientId("");
       setNewQtyUsed("");
+      showAlert("Saved Successfully", "Ingredient has been added to recipe.", "success");
     }
   };
 
-  // --- RECIPE CONFIRM DELETE ---
+  const startEditRecipe = (r) => {
+    setEditingRecipe({
+      menu_item_id: r.menu_item_id,
+      inventory_item_id: r.inventory_item_id,
+    });
+    setEditQtyUsed(r.qty_used ?? "");
+  };
+
+  const cancelEditRecipe = () => {
+    setEditingRecipe(null);
+    setEditQtyUsed("");
+  };
+
+  const saveEditRecipe = async (r) => {
+    const qty = parseFloat(editQtyUsed);
+    if (isNaN(qty) || qty <= 0) {
+      const el = document.getElementById(`edit-recipe-qty-${r.inventory_item_id}`);
+      el?.setCustomValidity("Qty Used cannot be negative or zero.");
+      el?.reportValidity();
+      return;
+    }
+
+    const delSuccess = await deleteRecipeItem(`${r.menu_item_id}-${r.inventory_item_id}`);
+    if (!delSuccess) return;
+
+    const addSuccess = await addRecipeItem(r.menu_item_id, r.inventory_item_id, qty);
+    if (addSuccess) {
+      const updated = await getRecipe(selectedMenu);
+      setRecipes(updated || []);
+      setEditingRecipe(null);
+      setEditQtyUsed("");
+      showAlert("Updated Successfully", "Ingredient quantity has been updated.", "success");
+    }
+  };
+
   const confirmDeleteIngredient = (menuId, inventoryId) => {
     setTargetRecipe({ menuId, inventoryId });
     setIsConfirmRecipeOpen(true);
@@ -106,11 +281,18 @@ export default function Inventory() {
       if (success) {
         const updated = await getRecipe(selectedMenu);
         setRecipes(updated || []);
+        showAlert("Deleted Successfully", "Ingredient has been removed from recipe.", "success");
+      } else {
+        showAlert("Delete Failed", "Could not remove ingredient.", "error");
       }
       setIsConfirmRecipeOpen(false);
       setTargetRecipe(null);
     }
   };
+
+  const modalTotalCost =
+    (parseFloat(formData.quantity_on_hand) || 0) *
+    (parseFloat(formData.unit_cost) || 0);
 
   return (
     <div className="fade-in relative">
@@ -139,15 +321,17 @@ export default function Inventory() {
                 <th className="px-6 py-4">On Hand</th>
                 <th className="px-6 py-4">Reorder Level</th>
                 <th className="px-6 py-4">Unit Cost</th>
+                <th className="px-6 py-4">Total Cost</th>
                 <th className="px-6 py-4">Status</th>
                 <th className="px-6 py-4 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-brand-50 bg-white">
-              {inventory.map((item) => {
+              {sortedInventory.map((item) => {
                 const qty = Number(item.quantity_on_hand) || 0;
                 const reorder = Number(item.reorder_level) || 0;
                 const cost = Number(item.unit_cost) || 0;
+                const totalCost = qty * cost;
                 const isLow = qty <= reorder;
 
                 return (
@@ -156,6 +340,7 @@ export default function Inventory() {
                     <td className="px-6 py-4 font-semibold tabular-nums text-brand-800">{qty} {item.unit_of_measure}</td>
                     <td className="px-6 py-4 text-brand-600 tabular-nums">{reorder} {item.unit_of_measure}</td>
                     <td className="px-6 py-4 font-semibold text-brand-800 tabular-nums">₱{cost.toFixed(2)}</td>
+                    <td className="px-6 py-4 font-semibold text-brand-800 tabular-nums">₱{totalCost.toFixed(2)}</td>
                     <td className="px-6 py-4">
                       {isLow ? (
                         <span className="bg-brand-900 text-white px-3 py-1 rounded-md text-[11px] font-bold uppercase tracking-wide">Low Stock</span>
@@ -183,34 +368,82 @@ export default function Inventory() {
 
       {isModalOpen && (
         <div className="fixed inset-0 bg-brand-950/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 fade-in max-h-[90vh] overflow-y-auto">
-            <h3 className="text-xl font-bold text-brand-900 mb-4">{editingId ? "Edit Inventory Item" : "Add New Item"}</h3>
-            <form onSubmit={handleSubmit} className="space-y-4">
-              <div>
-                <label className="block text-sm font-semibold text-brand-800 mb-1">Item Name</label>
-                <input required type="text" className="input-field" value={formData.item_name} onChange={(e) => setFormData({...formData, item_name: e.target.value})} placeholder="e.g. Goat Meat" />
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md fade-in max-h-[90vh] flex flex-col overflow-hidden">
+            <div className="px-6 pt-6 pb-2 shrink-0">
+              <h3 className="text-xl font-bold text-brand-900">{editingId ? "Edit Inventory Item" : "Add New Item"}</h3>
+            </div>
+            <form onSubmit={handleSubmit} noValidate className="flex flex-col min-h-0 flex-1">
+              <div className="px-6 space-y-4 overflow-y-auto flex-1 min-h-0 pb-4">
+                <div>
+                  <label className="block text-sm font-semibold text-brand-800 mb-1">Item Name</label>
+                  <input
+                    id="inv-item-name"
+                    type="text"
+                    className="input-field"
+                    value={formData.item_name}
+                    onChange={(e) => setFormData({...formData, item_name: e.target.value})}
+                    placeholder="e.g. Goat Meat"
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-sm font-semibold text-brand-800 mb-1">Quantity</label>
+                    <input
+                      id="inv-quantity"
+                      type="number"
+                      step="0.1"
+                      className="input-field"
+                      value={formData.quantity_on_hand}
+                      onChange={(e) => setFormData({...formData, quantity_on_hand: e.target.value})}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-semibold text-brand-800 mb-1">Unit (kg, pcs)</label>
+                    <input
+                      id="inv-unit"
+                      type="text"
+                      className="input-field"
+                      value={formData.unit_of_measure}
+                      onChange={(e) => setFormData({...formData, unit_of_measure: e.target.value})}
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-sm font-semibold text-brand-800 mb-1">Reorder Level</label>
+                    <input
+                      id="inv-reorder"
+                      type="number"
+                      step="0.1"
+                      className="input-field"
+                      value={formData.reorder_level}
+                      onChange={(e) => setFormData({...formData, reorder_level: e.target.value})}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-semibold text-brand-800 mb-1">Unit Cost (₱ per {formData.unit_of_measure || "unit"})</label>
+                    <input
+                      id="inv-unit-cost"
+                      type="number"
+                      className="input-field"
+                      value={formData.unit_cost}
+                      onChange={(e) => setFormData({...formData, unit_cost: e.target.value})}
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-sm font-semibold text-brand-800 mb-1">Total Cost (₱)</label>
+                  <input
+                    type="text"
+                    readOnly
+                    tabIndex={-1}
+                    value={`₱${modalTotalCost.toFixed(2)}`}
+                    className="input-field bg-brand-50 font-bold text-brand-900 tabular-nums cursor-not-allowed"
+                  />
+                  <p className="text-[11px] text-brand-500 mt-1">Quantity × Unit Cost (auto-computed)</p>
+                </div>
               </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-semibold text-brand-800 mb-1">Quantity</label>
-                  <input required type="number" step="0.1" className="input-field" value={formData.quantity_on_hand} onChange={(e) => setFormData({...formData, quantity_on_hand: e.target.value})} />
-                </div>
-                <div>
-                  <label className="block text-sm font-semibold text-brand-800 mb-1">Unit (kg, pcs)</label>
-                  <input required type="text" className="input-field" value={formData.unit_of_measure} onChange={(e) => setFormData({...formData, unit_of_measure: e.target.value})} />
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-semibold text-brand-800 mb-1">Reorder Level</label>
-                  <input required type="number" step="0.1" className="input-field" value={formData.reorder_level} onChange={(e) => setFormData({...formData, reorder_level: e.target.value})} />
-                </div>
-                <div>
-                  <label className="block text-sm font-semibold text-brand-800 mb-1">Unit Cost (₱)</label>
-                  <input required type="number" className="input-field" value={formData.unit_cost} onChange={(e) => setFormData({...formData, unit_cost: e.target.value})} />
-                </div>
-              </div>
-              <div className="flex gap-3 pt-4">
+              <div className="px-6 py-4 border-t border-brand-100 bg-white shrink-0 flex gap-3">
                 <button type="button" onClick={() => setIsModalOpen(false)} className="w-1/2 btn-secondary">Cancel</button>
                 <button type="submit" className="w-1/2 btn-primary">Save Item</button>
               </div>
@@ -257,37 +490,104 @@ export default function Inventory() {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-brand-50 bg-white">
-                        {recipes.map(r => (
-                          <tr key={`${r.menu_item_id}-${r.inventory_item_id}`} className="hover:bg-brand-50/50">
-                            <td className="px-4 py-3 font-semibold text-brand-900">{r.item_name}</td>
-                            <td className="px-4 py-3 text-brand-600">{r.qty_used} {r.unit_of_measure}</td>
-                            <td className="px-4 py-3 text-right">
-                              <button onClick={() => confirmDeleteIngredient(r.menu_item_id, r.inventory_item_id)} className="text-red-400 hover:text-red-600 p-1.5 bg-red-50 rounded-md">
-                                <Trash2 size={16} />
-                              </button>
-                            </td>
-                          </tr>
-                        ))}
-                        {recipes.length === 0 && (
+                        {sortedRecipes.map(r => {
+                          const isEditing =
+                            editingRecipe &&
+                            Number(editingRecipe.menu_item_id) === Number(r.menu_item_id) &&
+                            Number(editingRecipe.inventory_item_id) === Number(r.inventory_item_id);
+
+                          return (
+                            <tr key={`${r.menu_item_id}-${r.inventory_item_id}`} className="hover:bg-brand-50/50">
+                              <td className="px-4 py-3 font-semibold text-brand-900">{r.item_name}</td>
+                              <td className="px-4 py-3 text-brand-600">
+                                {isEditing ? (
+                                  <input
+                                    id={`edit-recipe-qty-${r.inventory_item_id}`}
+                                    type="number"
+                                    step="0.01"
+                                    className="input-field py-1 px-2 text-sm w-28"
+                                    value={editQtyUsed}
+                                    onChange={(e) => setEditQtyUsed(e.target.value)}
+                                  />
+                                ) : (
+                                  <span>{r.qty_used} {r.unit_of_measure}</span>
+                                )}
+                              </td>
+                              <td className="px-4 py-3 text-right">
+                                <div className="flex justify-end gap-1.5">
+                                  {isEditing ? (
+                                    <>
+                                      <button
+                                        onClick={() => saveEditRecipe(r)}
+                                        className="p-1.5 bg-brand-600 text-white hover:bg-brand-700 rounded-md"
+                                        title="Save"
+                                      >
+                                        <Check size={16} />
+                                      </button>
+                                      <button
+                                        onClick={cancelEditRecipe}
+                                        className="p-1.5 bg-gray-100 text-gray-600 hover:bg-gray-200 rounded-md"
+                                        title="Cancel"
+                                      >
+                                        <X size={16} />
+                                      </button>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <button
+                                        onClick={() => startEditRecipe(r)}
+                                        className="p-1.5 bg-brand-50 text-brand-600 hover:bg-brand-100 rounded-md"
+                                        title="Edit Qty"
+                                      >
+                                        <Edit2 size={16} />
+                                      </button>
+                                      <button
+                                        onClick={() => confirmDeleteIngredient(r.menu_item_id, r.inventory_item_id)}
+                                        className="text-red-400 hover:text-red-600 p-1.5 bg-red-50 rounded-md"
+                                        title="Remove"
+                                      >
+                                        <Trash2 size={16} />
+                                      </button>
+                                    </>
+                                  )}
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                        {sortedRecipes.length === 0 && (
                           <tr><td colSpan="3" className="text-center py-6 text-brand-400">No ingredients yet.</td></tr>
                         )}
                       </tbody>
                     </table>
                   </div>
 
-                  <form onSubmit={handleAddIngredient} className="bg-brand-50 p-4 rounded-xl border border-brand-100 flex flex-col sm:flex-row items-end gap-3 flex-shrink-0">
+                  <form onSubmit={handleAddIngredient} noValidate className="bg-brand-50 p-4 rounded-xl border border-brand-100 flex flex-col sm:flex-row items-end gap-3 flex-shrink-0">
                     <div className="flex-1 w-full">
                       <label className="block text-xs font-bold text-brand-800 mb-1">Ingredient</label>
-                      <select required className="input-field py-2 text-sm bg-white" value={newIngredientId} onChange={(e) => setNewIngredientId(e.target.value)}>
+                      <select
+                        id="recipe-ingredient"
+                        className="input-field py-2 text-sm bg-white"
+                        value={newIngredientId}
+                        onChange={(e) => setNewIngredientId(e.target.value)}
+                      >
                         <option value="">Select ingredient</option>
-                        {inventory.map(i => (
+                        {sortedInventory.map(i => (
                           <option key={i.inventory_item_id} value={i.inventory_item_id}>{i.item_name} ({i.unit_of_measure})</option>
                         ))}
                       </select>
                     </div>
                     <div className="w-full sm:w-32">
                       <label className="block text-xs font-bold text-brand-800 mb-1">Qty Used</label>
-                      <input required type="number" step="0.01" className="input-field py-2 text-sm bg-white" value={newQtyUsed} onChange={(e) => setNewQtyUsed(e.target.value)} placeholder="0.00" />
+                      <input
+                        id="recipe-qty"
+                        type="number"
+                        step="0.01"
+                        className="input-field py-2 text-sm bg-white"
+                        value={newQtyUsed}
+                        onChange={(e) => setNewQtyUsed(e.target.value)}
+                        placeholder="0.00"
+                      />
                     </div>
                     <button type="submit" className="btn-primary py-2 px-4 h-[38px] w-full sm:w-auto text-sm mt-2 sm:mt-0">
                       <Plus size={16} /> Add
@@ -319,6 +619,14 @@ export default function Inventory() {
         onConfirm={executeDeleteIngredient}
         onCancel={() => setIsConfirmRecipeOpen(false)}
         confirmText="Remove"
+      />
+
+      <AlertModal
+        isOpen={alertConfig.isOpen}
+        title={alertConfig.title}
+        message={alertConfig.message}
+        type={alertConfig.type}
+        onClose={() => setAlertConfig({ ...alertConfig, isOpen: false })}
       />
     </div>
   );

@@ -1,48 +1,38 @@
-import { useState } from "react";
+import { useState, useMemo } from "react";
+import { Search, ScrollText, X } from "lucide-react";
 import { useData } from "../context/DataContext";
-import { ScrollText, Search, X } from "lucide-react";
 
 export default function AuditLogs() {
   const { auditLogs } = useData();
-  
-  const [searchTerm, setSearchTerm] = useState("");
-  
-  // 👇 FIX: Gamitin ang local date imbes na UTC
-  const getLocalDate = () => {
-    const d = new Date();
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-  };
-  const [filterDate, setFilterDate] = useState(getLocalDate());
+  const [search, setSearch] = useState("");
+  const [selectedDate, setSelectedDate] = useState("");
 
-  const filteredLogs = auditLogs.filter((log) => {
-    const searchLower = searchTerm.toLowerCase();
-    const matchesSearch = 
-      log.user_name.toLowerCase().includes(searchLower) || 
-      log.action.toLowerCase().includes(searchLower);
-      
-    let matchesDate = true;
-    if (filterDate) {
-      const logDate = new Date(log.created_at).toLocaleDateString("en-PH", { 
-        month: "short", day: "numeric", year: "numeric" 
-      });
-      const filterDateFormatted = new Date(filterDate + "T00:00:00").toLocaleDateString("en-PH", { 
-        month: "short", day: "numeric", year: "numeric" 
-      });
-      matchesDate = logDate === filterDateFormatted;
-    }
+  const filteredLogs = useMemo(() => {
+    return (auditLogs || []).filter((log) => {
+      const q = search.toLowerCase();
+      const matchSearch =
+        !q ||
+        (log.user_name || "").toLowerCase().includes(q) ||
+        (log.action || "").toLowerCase().includes(q);
 
-    if (searchTerm.length > 0) {
-      return matchesSearch;
-    } else {
-      return matchesDate;
-    }
-  });
+      let matchDate = true;
+      if (selectedDate) {
+        const d = new Date(log.created_at);
+        if (!isNaN(d)) {
+          const logDate = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+          matchDate = logDate === selectedDate;
+        }
+      }
+
+      return matchSearch && matchDate;
+    });
+  }, [auditLogs, search, selectedDate]);
 
   return (
-    <div className="fade-in">
-      <div className="bg-white rounded-2xl shadow-sm border border-brand-100 p-6">
-        
-        <div className="mb-6 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+    <div className="fade-in relative">
+      <div className="bg-white rounded-2xl shadow-sm border border-brand-100 p-4 md:p-6">
+        {/* Header */}
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 bg-brand-50 rounded-xl flex items-center justify-center text-brand-600 shrink-0">
               <ScrollText size={20} />
@@ -54,29 +44,41 @@ export default function AuditLogs() {
           </div>
         </div>
 
-        <div className="flex flex-col sm:flex-row gap-3 mb-6 bg-brand-50 p-4 rounded-xl border border-brand-100">
+        {/* Search + Date Filter — same size/style ng Expenses date picker */}
+        <div className="flex flex-col sm:flex-row gap-3 mb-6">
+          {/* Search bar */}
           <div className="relative flex-1">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-brand-400" size={18} />
-            <input 
-              type="text" 
-              placeholder="Search by user or action (e.g. Genie, Deleted)..." 
-              className="input-field pl-10 py-2.5"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
+            <Search size={18} className="absolute left-4 top-1/2 -translate-y-1/2 text-brand-400 pointer-events-none" />
+            <input
+              type="text"
+              placeholder="Search by user or action (e.g. Genie, Deleted)..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="input-field pl-11 pr-10"
             />
+            {search && (
+              <button
+                onClick={() => setSearch("")}
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-brand-600 hover:text-brand-900 p-1"
+                title="Clear Search"
+              >
+                <X size={16} strokeWidth={3} />
+              </button>
+            )}
           </div>
-          
-          <div className="relative w-full sm:w-56">
-            <input 
-              type="date" 
-              className={`input-field py-2.5 w-full ${filterDate ? "pr-9" : ""}`}
-              value={filterDate}
-              onChange={(e) => setFilterDate(e.target.value)}
+
+          {/* Date picker */}
+          <div className="relative w-full sm:w-auto">
+            <input
+              type="date"
+              value={selectedDate}
+              onChange={(e) => setSelectedDate(e.target.value)}
+              className={`input-field w-full sm:w-auto ${selectedDate ? "pr-9" : ""}`}
               title="Filter by date"
             />
-            {filterDate && (
-              <button 
-                onClick={() => setFilterDate("")} 
+            {selectedDate && (
+              <button
+                onClick={() => setSelectedDate("")}
                 className="absolute right-2 top-1/2 -translate-y-1/2 text-brand-600 hover:text-brand-900 p-1"
                 title="Clear Date Filter"
               >
@@ -86,30 +88,33 @@ export default function AuditLogs() {
           </div>
         </div>
 
-        <div className="overflow-x-auto rounded-xl border border-brand-100">
+        {/* Table */}
+        <div className="overflow-x-auto w-full rounded-xl border border-brand-100">
           <table className="w-full text-left text-sm whitespace-nowrap">
             <thead className="bg-brand-800 text-white uppercase text-xs font-bold tracking-wider">
               <tr>
                 <th className="px-6 py-4">User</th>
                 <th className="px-6 py-4">Action</th>
-                <th className="px-6 py-4">Date & Time</th>
+                <th className="px-6 py-4 text-right">Date & Time</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-brand-50 bg-white">
-              {filteredLogs.map((log) => (
-                <tr key={log.audit_log_id} className="hover:bg-brand-50/50 transition-colors">
-                  <td className="px-6 py-4 font-bold text-brand-900">{log.user_name}</td>
-                  <td className="px-6 py-4 text-brand-700 font-medium">{log.action}</td>
-                  <td className="px-6 py-4 text-brand-500 tabular-nums">{log.created_at}</td>
-                </tr>
-              ))}
-              
-              {filteredLogs.length === 0 && (
+              {filteredLogs.length === 0 ? (
                 <tr>
-                  <td colSpan="3" className="text-center py-8 text-brand-400 font-medium">
-                    No audit logs found matching your search.
+                  <td colSpan={3} className="text-center py-10 text-brand-400">
+                    No audit logs found.
                   </td>
                 </tr>
+              ) : (
+                filteredLogs.map((log) => (
+                  <tr key={log.audit_log_id} className="hover:bg-brand-50/50 transition-colors">
+                    <td className="px-6 py-4 font-bold text-brand-900">{log.user_name}</td>
+                    <td className="px-6 py-4 text-brand-700">{log.action}</td>
+                    <td className="px-6 py-4 text-right text-brand-600 tabular-nums">
+                      {log.created_at}
+                    </td>
+                  </tr>
+                ))
               )}
             </tbody>
           </table>
