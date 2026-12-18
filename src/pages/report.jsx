@@ -66,6 +66,7 @@ export default function Reports() {
     const salesRows = filteredSales.map((s) => ({
       key: `sale-${s.sale_id}`,
       type: "Sale",
+      date: String(s.sale_datetime || "").slice(0, 10),
       details: `Ref: ${s.payment_method || "Cash"} - ${s.sale_id}`,
       amount: Number(s.total_amount || 0),
       isSale: true,
@@ -74,12 +75,15 @@ export default function Reports() {
     const expenseRows = filteredExpenses.map((e) => ({
       key: `exp-${e.expense_id}`,
       type: "Expense",
+      date: String(e.expense_date || "").slice(0, 10),
       details: e.description || "Expense",
       amount: Number(e.amount || 0),
       isSale: false,
     }));
 
-    return [...salesRows, ...expenseRows];
+    return [...salesRows, ...expenseRows].sort((a, b) =>
+      String(b.date).localeCompare(String(a.date))
+    );
   }, [filteredSales, filteredExpenses]);
 
   const handlePrint = () => window.print();
@@ -121,7 +125,7 @@ export default function Reports() {
         </p>
       </div>
 
-      {/* Summary Cards */}
+      {/* Summary Cards — walang box sa icon */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div className="card bg-brand-50/60">
           <div className="flex items-start justify-between">
@@ -136,9 +140,7 @@ export default function Reports() {
                 {filteredSales.length} transaction{filteredSales.length === 1 ? "" : "s"} ({periodLabel})
               </p>
             </div>
-            <div className="w-9 h-9 rounded-lg bg-white text-brand-700 flex items-center justify-center shadow-sm shrink-0">
-              <Wallet size={18} />
-            </div>
+            <Wallet size={22} className="text-brand-700 shrink-0" />
           </div>
         </div>
 
@@ -155,9 +157,7 @@ export default function Reports() {
                 {filteredExpenses.length} recorded expense{filteredExpenses.length === 1 ? "" : "s"} ({periodLabel})
               </p>
             </div>
-            <div className="w-9 h-9 rounded-lg bg-brand-700 text-white flex items-center justify-center shrink-0">
-              <TrendingDown size={18} />
-            </div>
+            <TrendingDown size={22} className="text-white shrink-0" />
           </div>
         </div>
 
@@ -174,9 +174,7 @@ export default function Reports() {
                 Sales minus Expenses ({periodLabel})
               </p>
             </div>
-            <div className="w-9 h-9 rounded-lg bg-white text-brand-700 flex items-center justify-center shadow-sm shrink-0">
-              <TrendingUp size={18} />
-            </div>
+            <TrendingUp size={22} className="text-brand-700 shrink-0" />
           </div>
         </div>
       </div>
@@ -198,6 +196,7 @@ export default function Reports() {
           <table className="w-full text-left text-sm whitespace-nowrap">
             <thead className="bg-brand-800 text-white uppercase text-xs font-bold tracking-wider">
               <tr>
+                <th className="px-6 py-4">Date</th>
                 <th className="px-6 py-4">Type</th>
                 <th className="px-6 py-4">Details</th>
                 <th className="px-6 py-4 text-right">Amount</th>
@@ -206,13 +205,16 @@ export default function Reports() {
             <tbody className="divide-y divide-brand-50 bg-white">
               {transactions.length === 0 ? (
                 <tr>
-                  <td colSpan={3} className="text-center py-12 text-brand-400">
+                  <td colSpan={4} className="text-center py-12 text-brand-400">
                     No transactions for this {period === "daily" ? "day" : period === "weekly" ? "week" : "month"}.
                   </td>
                 </tr>
               ) : (
                 transactions.map((t) => (
                   <tr key={t.key} className="hover:bg-brand-50/50 transition-colors">
+                    <td className="px-6 py-4 text-brand-600 tabular-nums font-medium">
+                      {t.date}
+                    </td>
                     <td className="px-6 py-4 font-semibold text-brand-900">
                       {t.type}
                     </td>

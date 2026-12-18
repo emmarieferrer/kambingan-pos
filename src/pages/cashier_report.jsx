@@ -45,10 +45,14 @@ export default function CashierReport() {
   }, [period, todayStr]);
 
   const periodSales = useMemo(() => {
-    return mySales.filter((s) => {
-      const d = String(s.sale_datetime || "").slice(0, 10);
-      return d >= rangeStart && d <= rangeEnd;
-    });
+    return mySales
+      .filter((s) => {
+        const d = String(s.sale_datetime || "").slice(0, 10);
+        return d >= rangeStart && d <= rangeEnd;
+      })
+      .sort((a, b) =>
+        String(b.sale_datetime || "").localeCompare(String(a.sale_datetime || ""))
+      );
   }, [mySales, rangeStart, rangeEnd]);
 
   const filteredSales = useMemo(() => {
@@ -82,7 +86,6 @@ export default function CashierReport() {
 
   const handlePrint = () => window.print();
 
-  // Expected cash = today's sales - today's expenses (mula sa stats)
   const expectedCash = stats.todaySales - stats.todayExpenses;
 
   const handleCloseDay = async () => {
@@ -172,7 +175,7 @@ export default function CashierReport() {
         </div>
       </div>
 
-      {/* Summary cards */}
+      {/* Summary cards — walang box sa icon */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="card bg-brand-50/60">
           <div className="flex items-start justify-between">
@@ -185,9 +188,7 @@ export default function CashierReport() {
                 {cashCount} paid in cash
               </p>
             </div>
-            <div className="w-9 h-9 rounded-lg bg-white text-brand-700 flex items-center justify-center shadow-sm shrink-0">
-              <Banknote size={18} />
-            </div>
+            <Banknote size={22} className="text-brand-700 shrink-0" />
           </div>
         </div>
 
@@ -202,9 +203,7 @@ export default function CashierReport() {
                 {gcashCount} paid via GCash
               </p>
             </div>
-            <div className="w-9 h-9 rounded-lg bg-white text-brand-700 flex items-center justify-center shadow-sm shrink-0">
-              <Smartphone size={18} />
-            </div>
+            <Smartphone size={22} className="text-brand-700 shrink-0" />
           </div>
         </div>
 
@@ -221,9 +220,7 @@ export default function CashierReport() {
                 {totalCount} transaction{totalCount === 1 ? "" : "s"}
               </p>
             </div>
-            <div className="w-9 h-9 rounded-lg bg-brand-700 text-white flex items-center justify-center shrink-0">
-              <TrendingUp size={18} />
-            </div>
+            <TrendingUp size={22} className="text-white shrink-0" />
           </div>
         </div>
       </div>
@@ -249,7 +246,7 @@ export default function CashierReport() {
         )}
       </div>
 
-      {/* Table */}
+      {/* Table — Date only (walang time) */}
       <div className="card !p-0 overflow-hidden">
         <div className="px-6 py-4 border-b border-brand-100 flex items-center justify-between">
           <div className="flex items-center gap-2">
@@ -263,18 +260,18 @@ export default function CashierReport() {
           </span>
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="bg-brand-800 text-white uppercase text-xs tracking-wide">
+          <table className="w-full text-left text-sm whitespace-nowrap">
+            <thead className="bg-brand-800 text-white uppercase text-xs font-bold tracking-wider">
               <tr>
-                <th className="text-left px-6 py-3.5 font-bold">Date & Time</th>
-                <th className="text-left px-6 py-3.5 font-bold">Payment</th>
-                <th className="text-right px-6 py-3.5 font-bold">Amount</th>
+                <th className="px-6 py-4">Date</th>
+                <th className="px-6 py-4">Payment</th>
+                <th className="px-6 py-4 text-right">Amount</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-brand-100">
+            <tbody className="divide-y divide-brand-50 bg-white">
               {filteredSales.length === 0 ? (
                 <tr>
-                  <td colSpan={3} className="text-center py-12 text-gray-400">
+                  <td colSpan={3} className="text-center py-12 text-brand-400">
                     {periodSales.length === 0
                       ? `No sales in this ${period === "daily" ? "day" : period === "weekly" ? "week" : "month"}.`
                       : "No transactions match your search."}
@@ -283,7 +280,9 @@ export default function CashierReport() {
               ) : (
                 filteredSales.map((s) => (
                   <tr key={s.sale_id} className="hover:bg-brand-50/50 transition-colors">
-                    <td className="px-6 py-4 text-brand-700">{s.sale_datetime}</td>
+                    <td className="px-6 py-4 text-brand-600 tabular-nums font-medium">
+                      {String(s.sale_datetime || "").slice(0, 10)}
+                    </td>
                     <td className="px-6 py-4">
                       <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold ${
                         String(s.payment_method).toLowerCase() === "gcash"
@@ -367,4 +366,4 @@ export default function CashierReport() {
       />
     </div>
   );
-}
+} 
