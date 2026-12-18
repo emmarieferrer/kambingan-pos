@@ -82,7 +82,7 @@ export default function Sidebar({ closeMenu, width, setWidth, isResizing, setIsR
     >
       
       {/* DRAG HANDLE */}
-      <div 
+     /* <div 
         onMouseDown={startResizing}
         className="hidden lg:flex absolute -right-2 top-0 w-4 h-full cursor-ew-resize z-50 group items-center justify-center"
       >
@@ -117,7 +117,7 @@ export default function Sidebar({ closeMenu, width, setWidth, isResizing, setIsR
       </div>
       
       {/* NAVIGATION LINKS */}
-      <nav className={`flex-1 p-4 space-y-1.5 overflow-y-auto overflow-x-hidden mt-2 ${isCollapsed ? "px-2" : ""}`}>
+     <nav className={`flex-1 p-4 space-y-1.5 overflow-y-auto overflow-x-hidden mt-2 ${isCollapsed ? "px-2" : ""}`}>
         {links.map((link) => (
           <NavLink
             key={link.path}
@@ -152,7 +152,7 @@ export default function Sidebar({ closeMenu, width, setWidth, isResizing, setIsR
       </nav>
       
       {/* ===== LOGOUT BUTTON ===== */}
-      <div className={`p-4 border-t border-brand-800 mt-auto shrink-0 ${isCollapsed ? "px-2" : ""}`}>
+    <div className={`p-4 border-t border-brand-800 mt-auto shrink-0 ${isCollapsed ? "px-2" : ""}`}>
         <button
           onClick={handleLogout}
           className={`w-full flex items-center px-4 py-3 rounded-xl transition-all duration-200 text-sm font-bold relative group/item overflow-hidden
@@ -174,4 +174,4 @@ export default function Sidebar({ closeMenu, width, setWidth, isResizing, setIsR
       
     </aside>
   );
-}
+} 
